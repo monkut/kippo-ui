@@ -24,6 +24,7 @@ import { useOrgMembers, useProjectCategories } from "~/components/project-form/u
 import { useAuthGate } from "~/hooks/useAuthGate";
 import { useProjectContract } from "~/hooks/useProjectContract";
 import { apiErrorMessage, throwOnError } from "~/lib/api/api-error";
+import { formatDisplayDate } from "~/lib/dates";
 import type {
   KippoProject,
   KippoProjectContract,
@@ -316,9 +317,7 @@ export default function ProjectEdit() {
           {/* Read-only forecast (admin's estimated_completion_date); blank when not forecastable. */}
           <div className="text-sm text-gray-600">
             <span className="font-medium">完了予測日:</span>{" "}
-            {estimatedCompletionDate
-              ? new Date(estimatedCompletionDate).toLocaleDateString("ja-JP")
-              : "—"}
+            {estimatedCompletionDate ? formatDisplayDate(estimatedCompletionDate) : "—"}
           </div>
         </Section>
 
