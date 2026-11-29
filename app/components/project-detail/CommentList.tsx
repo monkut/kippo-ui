@@ -1,3 +1,4 @@
+import { formatDisplayDateTime } from "~/lib/dates";
 import type { CommentData } from "./types";
 
 interface CommentListProps {
@@ -27,7 +28,7 @@ export function CommentList({
                     {comment.created_by_name}
                   </span>
                   <span className="text-xs text-gray-500">
-                    {new Date(comment.created_datetime).toLocaleString("ja-JP")}
+                    {formatDisplayDateTime(comment.created_datetime)}
                   </span>
                   {depth === 0 && comment.is_resolved && (
                     <span className="text-xs px-1.5 py-0.5 bg-green-100 text-green-700 rounded">
@@ -87,7 +88,7 @@ export function CommentList({
             <div className="flex items-center gap-2">
               <span className="font-medium text-gray-900">{comment.created_by_name}</span>
               <span className="text-gray-400">
-                {new Date(comment.created_datetime).toLocaleString("ja-JP")}
+                {formatDisplayDateTime(comment.created_datetime)}
               </span>
             </div>
             <p className="mt-1 text-gray-700">{comment.comment}</p>

@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, test } from "vitest";
+import { afterEach, beforeAll, describe, expect, test } from "vitest";
 import {
   addMonths,
   firstOfMonth,
@@ -10,6 +10,7 @@ import {
   formatMonth,
   lastOfMonth,
   remainingPeriod,
+  setDisplayTimeZone,
 } from "~/lib/dates";
 
 // The unit project (vitest.config.ts) pins TZ=Asia/Tokyo so the local-time
@@ -63,6 +64,39 @@ describe("lib/dates", () => {
 
     test("formats a date value in ja-JP", () => {
       expect(formatDisplayDate("2026-02-01")).toBe("2026/2/1");
+    });
+  });
+
+  describe("setDisplayTimeZone (the user's profile timezone)", () => {
+    afterEach(() => setDisplayTimeZone(undefined));
+
+    // 2026-11-28 03:00 UTC = 11/28 12:00 in Tokyo = 11/27 19:00 in Los Angeles (PST)
+    const INSTANT = "2026-11-28T03:00:00Z";
+
+    test("instants are shown in JST until a timezone is set", () => {
+      expect(formatDisplayDateTime(INSTANT)).toBe("2026/11/28 12:00");
+      expect(formatDisplayDate(INSTANT)).toBe("2026/11/28");
+    });
+
+    test("instants are shown in the timezone that was set", () => {
+      setDisplayTimeZone("America/Los_Angeles");
+      expect(formatDisplayDateTime(INSTANT)).toBe("2026/11/27 19:00");
+      expect(formatDisplayDate(INSTANT)).toBe("2026/11/27");
+    });
+
+    test("a date without a time is the same day in every timezone", () => {
+      for (const timeZone of ["America/Los_Angeles", "Pacific/Kiritimati", "Asia/Tokyo"]) {
+        setDisplayTimeZone(timeZone);
+        expect(formatDisplayDate("2026-02-01")).toBe("2026/2/1");
+      }
+    });
+
+    test("an empty or unknown timezone falls back to JST", () => {
+      for (const timeZone of ["", null, undefined, "Not/AZone"]) {
+        setDisplayTimeZone("America/Los_Angeles");
+        setDisplayTimeZone(timeZone);
+        expect(formatDisplayDateTime(INSTANT)).toBe("2026/11/28 12:00");
+      }
     });
   });
 

@@ -7,6 +7,7 @@ import { projectsList } from "~/lib/api/generated/projects/projects";
 import type { KippoProject } from "~/lib/api/generated/models";
 import { readList } from "~/lib/api/read-list";
 import { formatJpy } from "~/lib/currency";
+import { formatDisplayDate } from "~/lib/dates";
 import { useHiddenProjectCategories } from "~/hooks/useHiddenProjectCategories";
 import { PageError, PageLoading } from "~/components/page-state";
 
@@ -317,18 +318,8 @@ function ProjectListItem({ project }: { project: KippoProject }) {
             <div className="mt-2 flex flex-wrap items-center text-sm text-gray-500 sm:mt-0 gap-4">
               {/* 売上 (kippo#32 / T13) */}
               <p>売上: {formatJpy(project.total_revenue)}</p>
-              <p>
-                開始日:{" "}
-                {project.start_date
-                  ? new Date(project.start_date).toLocaleDateString("ja-JP")
-                  : "-"}
-              </p>
-              <p>
-                完了予定日:{" "}
-                {project.target_date
-                  ? new Date(project.target_date).toLocaleDateString("ja-JP")
-                  : "-"}
-              </p>
+              <p>開始日: {formatDisplayDate(project.start_date)}</p>
+              <p>完了予定日: {formatDisplayDate(project.target_date)}</p>
             </div>
           </div>
         </div>

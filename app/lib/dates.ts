@@ -3,32 +3,57 @@
 //  - date-key formatting for API params / lexical comparison (LOCAL YYYY-MM-DD)
 // plus the month-window helpers used by the assignments UIs.
 
-/** Format a datetime/date value for display in ja-JP locale, or "-" when empty. */
-export function formatDisplayDate(value: string | null | undefined): string {
-  // Pin to JST so a UTC instant (e.g. an ISO received_datetime) renders the Japan-local date
-  // regardless of the viewer's timezone (per the JST display convention).
-  return value ? new Date(value).toLocaleDateString("ja-JP", { timeZone: "Asia/Tokyo" }) : "-";
+const DEFAULT_DISPLAY_TIME_ZONE = "Asia/Tokyo";
+const DATE_ONLY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+
+const buildDateTimeFormat = (timeZone: string) =>
+  new Intl.DateTimeFormat("ja-JP", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  });
+
+// The timezone instants are displayed in: the signed-in user's profile timezone
+// (`effective_timezone_name`, set by AuthProvider), JST until it is known. Module state, read at
+// render time: AuthProvider sets it before it publishes the user, so gated routes never render
+// with the previous value.
+let displayTimeZone = DEFAULT_DISPLAY_TIME_ZONE;
+let dateTimeFormat = buildDateTimeFormat(displayTimeZone);
+
+/** Display instants in `timeZone` (IANA name). Empty or unknown to this browser → Asia/Tokyo. */
+export function setDisplayTimeZone(timeZone: string | null | undefined): void {
+  try {
+    dateTimeFormat = buildDateTimeFormat(timeZone || DEFAULT_DISPLAY_TIME_ZONE);
+    displayTimeZone = timeZone || DEFAULT_DISPLAY_TIME_ZONE;
+  } catch {
+    // RangeError: not a timezone name
+    displayTimeZone = DEFAULT_DISPLAY_TIME_ZONE;
+    dateTimeFormat = buildDateTimeFormat(DEFAULT_DISPLAY_TIME_ZONE);
+  }
 }
 
-const JST_DATE_TIME_FORMAT = new Intl.DateTimeFormat("ja-JP", {
-  timeZone: "Asia/Tokyo",
-  year: "numeric",
-  month: "2-digit",
-  day: "2-digit",
-  hour: "2-digit",
-  minute: "2-digit",
-  hourCycle: "h23",
-});
+/** Format a date or datetime as a ja-JP date for display, or "-" when empty. */
+export function formatDisplayDate(value: string | null | undefined): string {
+  if (!value) return "-";
+  // A date without a time ("2026-04-01") is a calendar day, the same everywhere. `Date` reads it
+  // as UTC midnight, so it is formatted in UTC; an instant shows the date in the display timezone.
+  const timeZone = DATE_ONLY_PATTERN.test(value) ? "UTC" : displayTimeZone;
+  return new Date(value).toLocaleDateString("ja-JP", { timeZone });
+}
 
-/** Format a datetime as "YYYY/MM/DD HH:mm" in JST, or "-" when empty or unparseable. Pinned to
- * JST like formatDisplayDate, so a UTC instant shows the Japan-local date and time. */
+/** Format a datetime as "YYYY/MM/DD HH:mm" in the display timezone, or "-" when empty or
+ * unparseable. */
 export function formatDisplayDateTime(value: string | null | undefined): string {
   if (!value) return "-";
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "-";
   // Assembled from parts: the locale's own separators and midnight hour vary between engines.
   const parts = Object.fromEntries(
-    JST_DATE_TIME_FORMAT.formatToParts(date).map((part) => [part.type, part.value]),
+    dateTimeFormat.formatToParts(date).map((part) => [part.type, part.value]),
   );
   return `${parts.year}/${parts.month}/${parts.day} ${parts.hour}:${parts.minute}`;
 }

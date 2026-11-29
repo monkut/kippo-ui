@@ -1,6 +1,7 @@
 import { createContext, useContext, useState, useEffect, type ReactNode } from "react";
 import { authMeRetrieve, tokenCreate, tokenFromSessionRetrieve } from "./api/generated/auth/auth";
 import type { TokenObtainPairRequest } from "./api/generated/models";
+import { setDisplayTimeZone } from "./dates";
 
 interface User {
   username: string;
@@ -17,6 +18,16 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
+/** The signed-in user's `effective_timezone_name`, or undefined when the profile cannot be read. */
+async function fetchProfileTimeZone(): Promise<string | undefined> {
+  try {
+    const response = await authMeRetrieve();
+    return response.status === 200 ? response.data.effective_timezone_name : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -30,6 +41,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
         if (response.status === 200 && response.data.username) {
           const username = response.data.username;
+          // Dates are displayed in the profile timezone (lib/dates); set before the user is published.
+          setDisplayTimeZone(response.data.effective_timezone_name);
 
           // Try to get JWT tokens for API calls (avoids CSRF issues)
           try {
@@ -110,6 +123,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         localStorage.setItem("refreshToken", refreshToken);
       }
 
+      // A password login never went through checkAuth: read the profile timezone now.
+      setDisplayTimeZone(await fetchProfileTimeZone());
       setUser({ username, token });
     } catch (error) {
       console.error("Login error:", error);
@@ -121,6 +136,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     localStorage.removeItem("authToken");
     localStorage.removeItem("refreshToken");
     localStorage.removeItem("username");
+    setDisplayTimeZone(undefined);
     setUser(null);
   };
 
