@@ -1,4 +1,5 @@
 import { createContext, useContext, useState, useEffect, type ReactNode } from "react";
+import { getRefreshedToken } from "./api/custom-fetch";
 import { authMeRetrieve, tokenCreate, tokenFromSessionRetrieve } from "./api/generated/auth/auth";
 import type { TokenObtainPairRequest } from "./api/generated/models";
 import { setDisplayTimeZone } from "./dates";
@@ -97,7 +98,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const token = localStorage.getItem("authToken");
       const username = localStorage.getItem("username");
       if (token && username) {
-        setUser({ username, token });
+        // An expired access token is the usual way here: auth/me answers 401 and is not retried
+        // (custom-fetch bootstrap paths). Refresh it and read the profile timezone before the
+        // user is published, otherwise dates stay in JST for the whole session.
+        const refreshedToken = await getRefreshedToken();
+        if (refreshedToken) {
+          setDisplayTimeZone(await fetchProfileTimeZone());
+        }
+        setUser({ username, token: refreshedToken ?? token });
       }
       setIsLoading(false);
     };

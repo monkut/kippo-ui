@@ -116,8 +116,8 @@ const refreshToken = async (): Promise<string | null> => {
   }
 };
 
-// Get or wait for refreshed token
-const getRefreshedToken = async (): Promise<string | null> => {
+// Get or wait for refreshed token. Null when there is no refresh token or the refresh is refused.
+export const getRefreshedToken = async (): Promise<string | null> => {
   if (isRefreshing && refreshPromise) {
     // Wait for the existing refresh attempt
     return refreshPromise;

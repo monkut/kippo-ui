@@ -7,11 +7,24 @@ import { createRoot, type Root } from "react-dom/client";
 const api = vi.hoisted(() => ({
   me: { status: 200, data: {} as Record<string, unknown> },
   meFails: false,
+  // auth/me answers 401 until the access token is refreshed
+  accessTokenExpired: false,
+  refreshedToken: null as string | null,
+}));
+
+vi.mock("~/lib/api/custom-fetch", () => ({
+  getRefreshedToken: () => {
+    if (api.refreshedToken) api.accessTokenExpired = false;
+    return Promise.resolve(api.refreshedToken);
+  },
 }));
 
 vi.mock("~/lib/api/generated/auth/auth", () => ({
-  authMeRetrieve: () =>
-    api.meFails ? Promise.reject(new Error("offline")) : Promise.resolve(api.me),
+  authMeRetrieve: () => {
+    if (api.meFails) return Promise.reject(new Error("offline"));
+    if (api.accessTokenExpired) return Promise.resolve({ status: 401, data: {} });
+    return Promise.resolve(api.me);
+  },
   tokenFromSessionRetrieve: () => Promise.resolve({ status: 403, data: {} }),
   tokenCreate: () => Promise.resolve({ status: 200, data: { access: "a", refresh: "r" } }),
 }));
@@ -50,6 +63,8 @@ describe("AuthProvider: profile timezone for date display", () => {
     localStorage.clear();
     setDisplayTimeZone(undefined);
     api.meFails = false;
+    api.accessTokenExpired = false;
+    api.refreshedToken = null;
     api.me = { status: 200, data: { username: "member" } };
     container = document.createElement("div");
     document.body.appendChild(container);
@@ -76,6 +91,27 @@ describe("AuthProvider: profile timezone for date display", () => {
     root = createRoot(container);
     api.meFails = true;
     await mount();
+    expect(container.textContent).toBe(IN_TOKYO);
+  });
+
+  test("a reload with an expired access token refreshes it and uses the profile timezone", async () => {
+    localStorage.setItem("authToken", "expired");
+    localStorage.setItem("username", "member");
+    api.accessTokenExpired = true;
+    api.refreshedToken = "refreshed";
+    api.me.data.effective_timezone_name = "America/Los_Angeles";
+    await mount();
+    expect(auth.user).toEqual({ username: "member", token: "refreshed" });
+    expect(container.textContent).toBe(IN_LOS_ANGELES);
+  });
+
+  test("a reload with an expired access token that cannot be refreshed keeps the stored token and JST", async () => {
+    localStorage.setItem("authToken", "expired");
+    localStorage.setItem("username", "member");
+    api.accessTokenExpired = true;
+    api.me.data.effective_timezone_name = "America/Los_Angeles";
+    await mount();
+    expect(auth.user).toEqual({ username: "member", token: "expired" });
     expect(container.textContent).toBe(IN_TOKYO);
   });
 
