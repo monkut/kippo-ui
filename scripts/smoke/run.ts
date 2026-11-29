@@ -11,7 +11,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { discover, obtainTokens, runApiChecks, type SmokeConfig } from "./api-checks";
-import { type Check, formatCheck, parseEnvFile } from "./lib";
+import { type Check, checksOrFailure, formatCheck, parseEnvFile } from "./lib";
 import { checkDeployedRelease } from "./release";
 import { runUiChecks } from "./ui-checks";
 
@@ -100,14 +100,21 @@ async function main(): Promise<number> {
   const tokens = await obtainTokens(config);
   const found = await discover(config, tokens.access);
   if (!args["ui-only"]) {
-    all.push(...report("API", [...(await runApiChecks(config, tokens)), ...found.checks]));
+    const api = await checksOrFailure("API checks", () => runApiChecks(config, tokens));
+    all.push(...report("API", [...api, ...found.checks]));
   }
   if (!args["api-only"]) {
     if (!args["skip-release-check"]) {
-      all.push(...report("Release", [await checkDeployedRelease(config.baseUrl, config.outDir)]));
+      const release = await checksOrFailure("deployed UI is the latest release", async () => [
+        await checkDeployedRelease(config.baseUrl, config.outDir),
+      ]);
+      all.push(...report("Release", release));
     }
     const options = { routeFilter: args.route, repeat };
-    all.push(...report("UI", await runUiChecks(config, tokens, found.discovered, options)));
+    const ui = await checksOrFailure("UI checks", () =>
+      runUiChecks(config, tokens, found.discovered, options),
+    );
+    all.push(...report("UI", ui));
   }
 
   const count = (status: Check["status"]) => all.filter((check) => check.status === status).length;

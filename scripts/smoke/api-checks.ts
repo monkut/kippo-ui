@@ -4,7 +4,13 @@
  */
 
 import { readFileSync } from "node:fs";
-import { type Check, parameterlessGetPaths, specOperations } from "./lib";
+import {
+  type Check,
+  errorMessage,
+  evaluateSchema,
+  parameterlessGetPaths,
+  specOperations,
+} from "./lib";
 
 export interface SmokeConfig {
   baseUrl: string;
@@ -27,10 +33,14 @@ export interface Discovered {
 }
 
 interface ApiResponse {
+  /** NO_RESPONSE when the request threw or timed out. */
   status: number;
   body: unknown;
   ms: number;
+  error?: string;
 }
+
+const NO_RESPONSE = 0;
 
 const REQUEST_TIMEOUT_MS = 60_000;
 /** The project-status query (app/lib/active-projects.ts). */
@@ -45,18 +55,31 @@ const EXPECTED_STATUS_CHECKS = [
   },
 ];
 
+/** Never throws: a network error or a timeout is a response with status NO_RESPONSE. */
 async function request(url: string, init: RequestInit = {}): Promise<ApiResponse> {
   const started = Date.now();
-  const response = await fetch(url, { ...init, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
-  const text = await response.text();
-  let body: unknown = text;
   try {
-    body = JSON.parse(text);
-  } catch {
-    // not JSON: keep the text
+    const response = await fetch(url, { ...init, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
+    const text = await response.text();
+    let body: unknown = text;
+    try {
+      body = JSON.parse(text);
+    } catch {
+      // not JSON: keep the text
+    }
+    return { status: response.status, body, ms: Date.now() - started };
+  } catch (error) {
+    return {
+      status: NO_RESPONSE,
+      body: null,
+      ms: Date.now() - started,
+      error: errorMessage(error),
+    };
   }
-  return { status: response.status, body, ms: Date.now() - started };
 }
+
+const outcome = (response: ApiResponse) =>
+  response.error ? `no response (${response.error})` : `HTTP ${response.status}`;
 
 const get = (config: SmokeConfig, path: string, token?: string) =>
   request(`${config.baseUrl}${path}`, {
@@ -81,46 +104,38 @@ export async function obtainTokens(config: SmokeConfig): Promise<Tokens> {
   });
   const tokens = response.body as Partial<Tokens>;
   if (response.status !== 200 || !tokens.access || !tokens.refresh) {
-    throw new Error(`POST /api/token/ returned HTTP ${response.status}`);
+    throw new Error(`POST /api/token/: ${outcome(response)}`);
   }
   return { access: tokens.access, refresh: tokens.refresh };
 }
 
 /** Every path the UI's client was generated from must exist in the deployed schema. */
 async function checkSchema(config: SmokeConfig, token: string, specPaths: string[]) {
+  const name = "schema: every path in docs/openapi.yaml is deployed";
   const response = await get(config, "/api/schema/?format=json", token);
+  if (response.status !== 200) return { name, status: "fail", detail: outcome(response) } as Check;
   const deployed = Object.keys((response.body as { paths?: object })?.paths ?? {});
-  if (response.status !== 200 || deployed.length === 0) {
-    return { name: "schema", status: "fail", detail: `HTTP ${response.status}` } as Check;
-  }
-  const missing = specPaths.filter((path) => !deployed.includes(path));
-  const extra = deployed.filter((path) => !specPaths.includes(path)).length;
-  return {
-    name: "schema: every path in docs/openapi.yaml is deployed",
-    status: missing.length > 0 ? "fail" : "pass",
-    detail:
-      missing.length > 0
-        ? `${missing.length} not deployed: ${missing.slice(0, 5).join(", ")}`
-        : `${specPaths.length} paths, ${response.ms}ms` +
-          (extra > 0 ? `; ${extra} deployed path(s) the UI spec does not have yet` : ""),
-  } as Check;
+  const { status, detail } = evaluateSchema(specPaths, deployed);
+  return { name, status, detail: `${detail}, ${response.ms}ms` } as Check;
 }
 
 /**
- * GET every parameterless endpoint in the spec. 5xx = broken, 404 = not deployed; a 4xx such as
- * 400 (needs a query parameter) or 403 (not for this account) still proves the route answers.
+ * GET every parameterless endpoint in the spec. 5xx or no response = broken, 404 = not deployed;
+ * a 4xx such as 400 (needs a query parameter) or 403 (not for this account) still proves the
+ * route answers.
  */
 async function sweepGetEndpoints(config: SmokeConfig, token: string, paths: string[]) {
   const checks: Check[] = [];
   for (const path of paths) {
     const separator = path.includes("?") ? "&" : "?";
     const response = await get(config, `${path}${separator}page_size=1`, token);
-    const broken = response.status >= 500 || response.status === 404;
+    const broken =
+      response.status >= 500 || response.status === 404 || response.status === NO_RESPONSE;
     const answered = response.status >= 200 && response.status < 300;
     checks.push({
       name: `GET ${path}`,
       status: broken ? "fail" : "pass",
-      detail: `HTTP ${response.status}, ${response.ms}ms${answered || broken ? "" : " (route answers)"}`,
+      detail: `${outcome(response)}, ${response.ms}ms${answered || broken ? "" : " (route answers)"}`,
     });
   }
   return checks;
@@ -137,7 +152,7 @@ export async function discover(
   checks.push({
     name: "active projects (project-status query)",
     status: active.status === 200 && activeRows.length > 0 ? "pass" : "fail",
-    detail: `HTTP ${active.status}, ${activeRows.length} project(s), ${active.ms}ms`,
+    detail: `${outcome(active)}, ${activeRows.length} project(s), ${active.ms}ms`,
   });
   const row = activeRows.find((candidate) => candidate.projectstatus_display) ?? activeRows[0];
   const project = row ? { id: String(row.id), name: String(row.name) } : null;
@@ -149,7 +164,7 @@ export async function discover(
         detail.status === 200 && (detail.body as { id?: string }).id === project.id
           ? "pass"
           : "fail",
-      detail: `HTTP ${detail.status}, ${detail.ms}ms`,
+      detail: `${outcome(detail)}, ${detail.ms}ms`,
     });
   }
   const requirements = await get(config, "/api/requirements/business-requirements/", token);
@@ -172,7 +187,7 @@ export async function runApiChecks(config: SmokeConfig, tokens: Tokens): Promise
   checks.push({
     name: "unauthenticated request is rejected",
     status: anonymous.status === 401 ? "pass" : "fail",
-    detail: `HTTP ${anonymous.status}`,
+    detail: outcome(anonymous),
   });
   checks.push(await checkSchema(config, tokens.access, Object.keys(operations)));
   checks.push(
@@ -183,7 +198,7 @@ export async function runApiChecks(config: SmokeConfig, tokens: Tokens): Promise
     checks.push({
       name: expected.name,
       status: response.status === expected.status ? "pass" : "fail",
-      detail: `HTTP ${response.status}`,
+      detail: outcome(response),
     });
   }
   return checks;

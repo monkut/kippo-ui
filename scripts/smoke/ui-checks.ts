@@ -12,6 +12,7 @@ import { type BrowserContext, chromium, type Page, type Request } from "playwrig
 import type { Discovered, SmokeConfig, Tokens } from "./api-checks";
 import {
   type Check,
+  errorMessage,
   evaluateRoute,
   isApiRequest,
   isSafeRequest,
@@ -19,6 +20,7 @@ import {
   type NetworkRow,
   type RouteObservation,
   routeLabel,
+  slideshowProblems,
 } from "./lib";
 
 export interface UiOptions {
@@ -40,6 +42,11 @@ const UI_PREFIX = "/ui";
 const NAVIGATION_TIMEOUT_MS = 90_000;
 const DEFAULT_MAX_API_REQUESTS = 30;
 const SLIDE_CHANGE_TIMEOUT_MS = 2_000;
+/**
+ * An empty page on the deployed origin, answered by the request guard (it never reaches the
+ * server). The session is written to localStorage there, where no SPA code is running.
+ */
+const SIGN_IN_PATH = `${UI_PREFIX}/smoke-sign-in`;
 /** app/lib/listener.ts: the per-browser switch that stops project-status posting its focus. */
 const LISTENER_FOCUS_SYNC_STORAGE_KEY = "listenerFocusSync";
 
@@ -61,9 +68,7 @@ async function walkSlides(page: Page, discovered: Discovered): Promise<string[]>
     if (!changed) break;
     titles.push(await title());
   }
-  const unknown = titles.filter((shown) => !discovered.activeProjectNames.includes(shown));
-  if (unknown.length > 0) return [`${unknown.length} slide(s) not in the API list: ${unknown[0]}`];
-  return titles.length > 1 ? [] : ["slideshow did not advance on ArrowRight"];
+  return slideshowProblems(titles, discovered.activeProjectNames);
 }
 
 export function buildRoutes(discovered: Discovered): UiRoute[] {
@@ -97,7 +102,7 @@ export function buildRoutes(discovered: Discovered): UiRoute[] {
 }
 
 /** Collects what one mount did; `reset()` starts the next one. */
-function observe(page: Page, context: BrowserContext) {
+async function observe(page: Page, context: BrowserContext, config: SmokeConfig) {
   const started = new Map<Request, number>();
   let rows: Promise<NetworkRow>[] = [];
   let consoleErrors: string[] = [];
@@ -118,8 +123,11 @@ function observe(page: Page, context: BrowserContext) {
     };
   };
 
-  context.route("**/*", (route) => {
+  await context.route("**/*", (route) => {
     const request = route.request();
+    if (request.url() === `${config.baseUrl}${SIGN_IN_PATH}`) {
+      return route.fulfill({ contentType: "text/html", body: "<title>smoke sign-in</title>" });
+    }
     if (isSafeRequest(request.method(), request.url())) return route.continue();
     blockedWrites.push(`${request.method()} ${request.url()}`);
     return route.abort("blockedbyclient");
@@ -149,8 +157,14 @@ function observe(page: Page, context: BrowserContext) {
   };
 }
 
+/**
+ * Puts the smoke account's session in localStorage. Runs before every mount: the SPA clears its
+ * session when a request stays 401 / 403 after a token refresh, and that route's failure must
+ * not sign out the routes after it. Leaving the previous route also ends its requests, so they
+ * are not counted in the next mount.
+ */
 async function signIn(page: Page, config: SmokeConfig, tokens: Tokens) {
-  await page.goto(`${config.baseUrl}${UI_PREFIX}/login`, { waitUntil: "domcontentloaded" });
+  await page.goto(`${config.baseUrl}${SIGN_IN_PATH}`);
   await page.evaluate(
     ([access, refresh, username, focusSyncKey]) => {
       localStorage.setItem("authToken", access);
@@ -172,7 +186,7 @@ function saveArtifacts(outDir: string, label: string, observation: RouteObservat
 
 async function mountRoute(
   page: Page,
-  observer: ReturnType<typeof observe>,
+  observer: Awaited<ReturnType<typeof observe>>,
   route: UiRoute,
   config: SmokeConfig,
   discovered: Discovered,
@@ -233,14 +247,22 @@ export async function runUiChecks(
   try {
     const context = await browser.newContext();
     const page = await context.newPage();
-    const observer = observe(page, context);
-    await signIn(page, config, tokens);
+    const observer = await observe(page, context, config);
     for (const [index, route] of routes.entries()) {
       for (let run = 1; run <= options.repeat; run += 1) {
         const order = String(index + 1).padStart(2, "0");
         const suffix = options.repeat > 1 ? `-run${run}` : "";
         const label = `${order}-${routeLabel(route.path)}${suffix}`;
-        const check = await mountRoute(page, observer, route, config, discovered, label);
+        // A mount that throws (sign-in, screenshot, artifact write) fails its own route only.
+        const check = await signIn(page, config, tokens)
+          .then(() => mountRoute(page, observer, route, config, discovered, label))
+          .catch(
+            (error): Check => ({
+              name: `${UI_PREFIX}/${route.path}`,
+              status: "fail",
+              detail: `did not finish: ${errorMessage(error)}`,
+            }),
+          );
         checks.push({ ...check, name: `${check.name}${suffix.replace("-", " ")}` });
       }
     }

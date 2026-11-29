@@ -13,6 +13,8 @@ import { type Check, manifestName, releaseAssetName } from "./lib";
 const NAME = "deployed UI is the latest release";
 const RELEASE_REPO = "monkut/kippo-ui";
 const RELEASE_URL = `https://api.github.com/repos/${RELEASE_REPO}/releases/latest`;
+const REQUEST_TIMEOUT_MS = 60_000;
+const timeout = () => ({ signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
 
 interface GitHubRelease {
   tag_name: string;
@@ -20,7 +22,7 @@ interface GitHubRelease {
 }
 
 export async function checkDeployedRelease(baseUrl: string, outDir: string): Promise<Check> {
-  const shell = await fetch(`${baseUrl}/ui/`);
+  const shell = await fetch(`${baseUrl}/ui/`, timeout());
   const deployed = manifestName(await shell.text());
   if (shell.status !== 200 || !deployed) {
     return { name: NAME, status: "fail", detail: `GET /ui/ → HTTP ${shell.status}, no manifest` };
@@ -33,6 +35,7 @@ export async function checkDeployedRelease(baseUrl: string, outDir: string): Pro
       "User-Agent": "kippo-ui-smoke",
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
+    ...timeout(),
   });
   if (!response.ok) {
     const reason = isRateLimited(response) ? "rate limited; set GITHUB_TOKEN" : "";
@@ -53,12 +56,17 @@ export async function checkDeployedRelease(baseUrl: string, outDir: string): Pro
     };
   }
 
+  const download = await fetch(asset.browser_download_url, timeout());
+  if (!download.ok) {
+    return {
+      name: NAME,
+      status: "skip",
+      detail: `${assetName} download HTTP ${download.status}; deployed ${deployed}`,
+    };
+  }
   mkdirSync(outDir, { recursive: true });
   const tarball = join(outDir, assetName);
-  writeFileSync(
-    tarball,
-    Buffer.from(await (await fetch(asset.browser_download_url)).arrayBuffer()),
-  );
+  writeFileSync(tarball, Buffer.from(await download.arrayBuffer()));
   const released = manifestName(execFileSync("tar", ["-tzf", tarball], { encoding: "utf8" }));
   return released === deployed
     ? { name: NAME, status: "pass", detail: `${release.tag_name}, ${deployed}` }

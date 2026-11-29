@@ -172,6 +172,53 @@ export function specOperations(openapiYaml: string): Record<string, string[]> {
   return operations;
 }
 
+/** Does the deployed schema have every path the UI's client was generated from? */
+export function evaluateSchema(
+  specPaths: string[],
+  deployedPaths: string[],
+): Pick<Check, "status" | "detail"> {
+  // An empty list would pass every comparison below: the spec file or its parser changed.
+  if (specPaths.length === 0) return { status: "fail", detail: "docs/openapi.yaml: no paths read" };
+  if (deployedPaths.length === 0) return { status: "fail", detail: "deployed schema has no paths" };
+  const missing = specPaths.filter((path) => !deployedPaths.includes(path));
+  if (missing.length > 0) {
+    return { status: "fail", detail: `${missing.length} not deployed: ${listed(missing, 5)}` };
+  }
+  const extra = deployedPaths.filter((path) => !specPaths.includes(path)).length;
+  return {
+    status: "pass",
+    detail:
+      `${specPaths.length} paths` +
+      (extra > 0 ? `; ${extra} deployed path(s) the UI spec does not have yet` : ""),
+  };
+}
+
+/**
+ * Problems with the project-status slideshow: `titles` are the slides seen while pressing
+ * ArrowRight, `projectNames` the active projects the API returned.
+ */
+export function slideshowProblems(titles: string[], projectNames: string[]): string[] {
+  const unknown = titles.filter((shown) => !projectNames.includes(shown));
+  if (unknown.length > 0) return [`${unknown.length} slide(s) not in the API list: ${unknown[0]}`];
+  // One active project is one slide: there is nothing to advance to.
+  if (titles.length < 2 && projectNames.length > 1) {
+    return ["slideshow did not advance on ArrowRight"];
+  }
+  return [];
+}
+
+export const errorMessage = (error: unknown) =>
+  (error instanceof Error ? error.message : String(error)).split("\n")[0];
+
+/** A check that throws is a failed check: the checks after it still run and the summary prints. */
+export async function checksOrFailure(name: string, run: () => Promise<Check[]>): Promise<Check[]> {
+  try {
+    return await run();
+  } catch (error) {
+    return [{ name, status: "fail", detail: `did not finish: ${errorMessage(error)}` }];
+  }
+}
+
 /** GET endpoints that need no path parameter: the ones a smoke test can call as they are. */
 export function parameterlessGetPaths(operations: Record<string, string[]>): string[] {
   return Object.entries(operations)

@@ -1,6 +1,8 @@
 import { describe, expect, test } from "vitest";
 import {
+  checksOrFailure,
   evaluateRoute,
+  evaluateSchema,
   isSafeRequest,
   manifestName,
   median,
@@ -10,6 +12,7 @@ import {
   releaseAssetName,
   type RouteObservation,
   routeLabel,
+  slideshowProblems,
   specOperations,
 } from "../scripts/smoke/lib";
 
@@ -178,5 +181,61 @@ describe("smoke: file and name helpers", () => {
     expect(median([])).toBe(0);
     expect(median([3, 1, 2])).toBe(2);
     expect(median([4, 1, 2, 3])).toBe(2.5);
+  });
+});
+
+describe("smoke: evaluateSchema", () => {
+  test("every spec path deployed passes; extra deployed paths are noted", () => {
+    expect(evaluateSchema(["/api/a/"], ["/api/a/"])).toEqual({ status: "pass", detail: "1 paths" });
+    const { status, detail } = evaluateSchema(["/api/a/"], ["/api/a/", "/api/b/"]);
+    expect(status).toBe("pass");
+    expect(detail).toContain("1 deployed path(s) the UI spec does not have yet");
+  });
+
+  test("a spec path that is not deployed fails", () => {
+    const { status, detail } = evaluateSchema(["/api/a/", "/api/b/"], ["/api/a/"]);
+    expect(status).toBe("fail");
+    expect(detail).toContain("1 not deployed: /api/b/");
+  });
+
+  test("a spec or a deployed schema without paths fails", () => {
+    expect(evaluateSchema([], ["/api/a/"]).status).toBe("fail");
+    expect(evaluateSchema(["/api/a/"], []).status).toBe("fail");
+  });
+});
+
+describe("smoke: slideshowProblems", () => {
+  test("slides that advance through API projects are fine", () => {
+    expect(slideshowProblems(["A", "B"], ["A", "B", "C"])).toEqual([]);
+  });
+
+  test("a single active project is a single slide", () => {
+    expect(slideshowProblems(["A"], ["A"])).toEqual([]);
+  });
+
+  test("a slideshow stuck on the first of several projects fails", () => {
+    expect(slideshowProblems(["A"], ["A", "B"])).toEqual([
+      "slideshow did not advance on ArrowRight",
+    ]);
+  });
+
+  test("a slide the API did not return fails", () => {
+    expect(slideshowProblems(["A", "X"], ["A", "B"])).toEqual([
+      "1 slide(s) not in the API list: X",
+    ]);
+  });
+});
+
+describe("smoke: checksOrFailure", () => {
+  test("returns the checks of a run that finishes", async () => {
+    const checks = [{ name: "a", status: "pass" as const }];
+    expect(await checksOrFailure("group", async () => checks)).toBe(checks);
+  });
+
+  test("a run that throws becomes one failed check", async () => {
+    const failing = () => Promise.reject(new Error("browser did not start\nstack"));
+    expect(await checksOrFailure("UI checks", failing)).toEqual([
+      { name: "UI checks", status: "fail", detail: "did not finish: browser did not start" },
+    ]);
   });
 });
