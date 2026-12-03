@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { Layout } from "~/components/layout";
 import {
+  AddAssignmentModal,
+  type AddAssignmentTarget,
   CreateProjectModal,
   EditAssignmentModal,
   type MatrixCellClickArgs,
@@ -38,6 +40,7 @@ export default function ProjectAssignmentsMonthly() {
   const [mutationError, setMutationError] = useState("");
   const mutations = useProjectAssignmentMutations(refresh, setMutationError);
   const [editTarget, setEditTarget] = useState<ProjectMonthlyAssignment | null>(null);
+  const [addTarget, setAddTarget] = useState<AddAssignmentTarget | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
   const [createdProjectName, setCreatedProjectName] = useState<string | null>(null);
 
@@ -58,7 +61,15 @@ export default function ProjectAssignmentsMonthly() {
     [editTarget, projects],
   );
 
-  const handleCellClick = (args: MatrixCellClickArgs) => setEditTarget(args.assignment);
+  // A filled cell edits its row; an empty cell adds the month (kiconiaworks/kippo#86).
+  const handleCellClick = ({ project, user, assignment }: MatrixCellClickArgs) => {
+    if (assignment) {
+      setEditTarget(assignment);
+      return;
+    }
+    setMutationError("");
+    setAddTarget({ project, userId: user.user_id, userName: user.display_name, month });
+  };
 
   const handleCreateProject = async (payload: KippoProjectRequest) => {
     const ok = await mutations.createProject(payload);
@@ -158,6 +169,14 @@ export default function ProjectAssignmentsMonthly() {
         onClose={() => setEditTarget(null)}
         onSave={mutations.updateAssignment}
         onDelete={mutations.deleteAssignment}
+      />
+      <AddAssignmentModal
+        target={addTarget}
+        isSaving={mutations.isSaving}
+        error={mutationError}
+        onClose={() => setAddTarget(null)}
+        onAddMonth={mutations.addAssignment}
+        onAddParticipant={mutations.addParticipant}
       />
     </Layout>
   );

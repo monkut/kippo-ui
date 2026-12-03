@@ -5,7 +5,6 @@ import {
   AddParticipantModal,
   AssignmentsTable,
   EditAssignmentModal,
-  firstOfMonth,
   ForecastBar,
   MonthPicker,
   ParticipantsList,
@@ -14,7 +13,7 @@ import { useMonthSearchParam } from "~/hooks/useMonthSearchParam";
 import { useProjectAssignments } from "~/hooks/useProjectAssignments";
 import type { KippoProject, ProjectMonthlyAssignment } from "~/lib/api/generated/models";
 import { useAuthGate } from "~/hooks/useAuthGate";
-import { remainingPeriod } from "~/lib/dates";
+import { participantPeriodReason } from "~/components/project-assignments/participant-period";
 
 export function meta() {
   return [{ title: "プロジェクト割当 - Kippo" }];
@@ -116,22 +115,6 @@ function Body({ state, month, onMonthChange }: BodyProps) {
   );
 }
 
-/** The participant endpoint needs both dates to know the project period (kippo#72 D6), and rows
- * are created only for the remaining period (kippo#75 R1), which is empty once the project ended. */
-function missingPeriodReason(project: KippoProject | null): string | null {
-  if (!project) return "プロジェクトを読み込めませんでした";
-  const missing = [!project.start_date && "開始日", !project.target_date && "目標終了日"].filter(
-    Boolean,
-  );
-  if (missing.length > 0) return `${missing.join("と")}を設定すると参加者を追加できます`;
-  const remaining = remainingPeriod(
-    project.start_date,
-    project.target_date,
-    firstOfMonth(new Date()),
-  );
-  return remaining ? null : "プロジェクト期間が終了しています";
-}
-
 function AddParticipantButton({
   project,
   disabled,
@@ -141,7 +124,7 @@ function AddParticipantButton({
   disabled: boolean;
   onClick: () => void;
 }) {
-  const reason = missingPeriodReason(project);
+  const reason = participantPeriodReason(project);
   return (
     <div className="flex items-center justify-end gap-3">
       {reason && <span className="text-xs text-gray-500">{reason}</span>}

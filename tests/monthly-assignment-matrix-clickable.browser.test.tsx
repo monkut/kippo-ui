@@ -96,7 +96,7 @@ function cellButtonByText(container: HTMLElement, text: string): HTMLButtonEleme
   );
 }
 
-describe("MonthlyAssignmentMatrix — #22 click-to-edit (add moved to project page, #73)", () => {
+describe("MonthlyAssignmentMatrix — #22 click-to-edit, kippo#86 click-to-add", () => {
   let container: HTMLDivElement;
   let root: ReturnType<typeof createRoot>;
 
@@ -139,7 +139,7 @@ describe("MonthlyAssignmentMatrix — #22 click-to-edit (add moved to project pa
     expect(args.assignment?.percentage).toBe(50);
   });
 
-  test("an empty cell is not clickable and points to the project page (kippo#73)", async () => {
+  test("clicking an empty cell calls onCellClick with assignment null (kippo#86)", async () => {
     const onCellClick = vi.fn();
     renderMatrix(root, {
       projects: [project],
@@ -149,14 +149,17 @@ describe("MonthlyAssignmentMatrix — #22 click-to-edit (add moved to project pa
       onCellClick,
     });
 
-    await waitFor(() => cellButtonByText(container, "50%"));
-    // Bob's column has no assignment → a static "—" span, no add button.
-    expect(cellButtonByText(container, "—")).toBeNull();
-    const emptySpan = Array.from(container.querySelectorAll("td span")).find(
-      (s) => s.textContent?.trim() === "—",
-    );
-    expect(emptySpan?.getAttribute("title")).toBe("参加者はプロジェクトページで追加");
-    expect(onCellClick).not.toHaveBeenCalled();
+    // Bob's column has no assignment → an add button.
+    const bobBtn = await waitFor(() => cellButtonByText(container, "—"));
+    expect(bobBtn).not.toBeNull();
+    expect(bobBtn?.getAttribute("title")).toBe("クリックして割当を追加");
+    bobBtn?.click();
+
+    expect(onCellClick).toHaveBeenCalledTimes(1);
+    const args = onCellClick.mock.calls[0][0];
+    expect(args.project.id).toBe("p-1");
+    expect(args.user.user_id).toBe("u-2");
+    expect(args.assignment).toBeNull();
   });
 
   test("past-month cells render as <span>, no button, no click", async () => {
@@ -185,6 +188,7 @@ describe("MonthlyAssignmentMatrix — #22 click-to-edit (add moved to project pa
     );
     expect(emptyCell).toBeDefined();
     expect(emptyCell?.tagName).toBe("SPAN");
+    expect(emptyCell?.getAttribute("title")).toBe("過去月のためロック");
 
     // No percentage-cell buttons in read-only mode. (Sort buttons live in
     // <thead>; the project-id copy button is in <td> but its text is the

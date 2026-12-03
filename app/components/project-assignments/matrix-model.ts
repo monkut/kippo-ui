@@ -131,13 +131,13 @@ export type MonthlyAssignmentMatrixProps = {
    * false, cells render as read-only `<span>`s with a `過去月のためロック` tooltip,
    * matching the pre-#22 behavior. Default: false (read-only). */
   editableMonth?: boolean;
-  /** Click handler installed on each filled cell when `editableMonth` is true; opens
-   * `EditAssignmentModal`. Empty cells are not clickable — participants are added on
-   * the project page (kiconiaworks/kippo#73). */
+  /** Click handler installed on every cell when `editableMonth` is true: a filled cell passes its
+   * row (opens `EditAssignmentModal`), an empty cell passes `assignment: null` (opens
+   * `AddAssignmentModal`, kiconiaworks/kippo#86). */
   onCellClick?: (args: {
     project: KippoProject;
     user: MonthlyMatrixUser;
-    assignment: ProjectMonthlyAssignment;
+    assignment: ProjectMonthlyAssignment | null;
   }) => void;
 };
 

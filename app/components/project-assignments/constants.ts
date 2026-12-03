@@ -14,3 +14,6 @@ export const isExcludedUsername = (username: string): boolean =>
 export const MATRIX_MIN_CONFIDENCE = 99;
 
 export const MATRIX_CONFIDENCE_RULE = `確度 ${MATRIX_MIN_CONFIDENCE}% 以上 (口頭受注・契約(稼働中)・完了) のプロジェクトのみ表示します。確度 ${MATRIX_MIN_CONFIDENCE}% 未満の提案中プロジェクトは「プロジェクト状況」で確認できます。`;
+
+/** Initial 割当 (%) when adding a user as a project participant. */
+export const DEFAULT_PARTICIPANT_PERCENTAGE = 50;

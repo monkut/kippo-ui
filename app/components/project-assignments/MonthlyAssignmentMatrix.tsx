@@ -19,13 +19,14 @@ import {
   sortMatrixRows,
 } from "./utils";
 
-/** Click target produced by a filled matrix cell (edit only — participants are added on the
- * project page, kiconiaworks/kippo#73). `assignment` is looked up by (project, user) from the
- * month's raw list, NOT from the merged CellState — the edit modal needs the record's id. */
+/** Click target produced by a matrix cell in an editable month. `assignment` is the filled cell's
+ * row (割当を編集), looked up by (project, user) from the month's raw list, NOT from the merged
+ * CellState — the edit modal needs the record's id. Null for an empty cell (割当を追加,
+ * kiconiaworks/kippo#86). */
 export type MatrixCellClickArgs = {
   project: KippoProject;
   user: MonthlyMatrixUser;
-  assignment: ProjectMonthlyAssignment;
+  assignment: ProjectMonthlyAssignment | null;
 };
 
 // プロジェクトID, 顧客, プロジェクト名, 開始日, 終了日, 月合計
@@ -360,7 +361,7 @@ function CopyableProjectId({ projectId }: { projectId: string }) {
 }
 
 const PAST_MONTH_LOCKED_TITLE = "過去月のためロック";
-const EMPTY_CELL_TITLE = "参加者はプロジェクトページで追加";
+const EMPTY_CELL_ADD_TITLE = "クリックして割当を追加";
 
 function PercentageCell({
   cell,
@@ -378,14 +379,16 @@ function PercentageCell({
   assignmentByCell: Map<string, ProjectMonthlyAssignment>;
 }) {
   const assignment = assignmentByCell.get(`${project.id}::${user.user_id}`) ?? null;
-  const isClickable = editableMonth && !!onCellClick && assignment !== null;
+  const canClick = editableMonth && !!onCellClick;
+  const isClickable = canClick && assignment !== null;
 
   if (!cell) {
-    // Empty slot: participants are added on the project page (kippo#73), not here.
     return (
-      <span className="text-gray-300" title={EMPTY_CELL_TITLE}>
-        —
-      </span>
+      <EmptyCell
+        clickable={canClick}
+        locked={!editableMonth}
+        onClick={() => onCellClick?.({ project, user, assignment: null })}
+      />
     );
   }
 
@@ -412,11 +415,41 @@ function PercentageCell({
   return (
     <button
       type="button"
-      onClick={() => assignment && onCellClick?.({ project, user, assignment })}
+      onClick={() => onCellClick?.({ project, user, assignment })}
       className={`${sharedClass} ${hoverClass} cursor-pointer`}
       title={tooltip}
     >
       {cell.percentage}%
+    </button>
+  );
+}
+
+/** An empty slot: in an editable month a button that opens 割当を追加 (kippo#86). */
+function EmptyCell({
+  clickable,
+  locked,
+  onClick,
+}: {
+  clickable: boolean;
+  locked: boolean;
+  onClick: () => void;
+}) {
+  if (!clickable) {
+    return (
+      <span className="text-gray-300" title={locked ? PAST_MONTH_LOCKED_TITLE : undefined}>
+        —
+      </span>
+    );
+  }
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="inline-flex items-center justify-center min-w-[2.75rem] px-1.5 py-0.5 rounded text-sm text-gray-300 hover:bg-indigo-50 hover:text-indigo-600 cursor-pointer"
+      title={EMPTY_CELL_ADD_TITLE}
+      aria-label={EMPTY_CELL_ADD_TITLE}
+    >
+      —
     </button>
   );
 }

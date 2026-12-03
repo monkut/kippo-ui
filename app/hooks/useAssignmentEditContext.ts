@@ -19,14 +19,18 @@ const NO_ROWS: ProjectMonthlyAssignment[] = [];
 
 const FETCH_ERROR = "参加者・割当の取得に失敗しました";
 
-/** Context for 割当の編集: the project's participants and the month's rows of the project and of
- * the edited user. One month-wide fetch covers both row sets. Refetched per opened assignment. */
+/** The (project, user, month) cell the modal acts on: a saved row (割当の編集) or an empty cell
+ * (割当を追加). */
+export type AssignmentEditTarget = Pick<ProjectMonthlyAssignment, "project" | "user" | "month">;
+
+/** Context for 割当の編集 / 割当を追加: the project's participants and the month's rows of the
+ * project and of the target user. One month-wide fetch covers both row sets. Refetched per cell. */
 export function useAssignmentEditContext(
-  assignment: ProjectMonthlyAssignment | null,
+  target: AssignmentEditTarget | null,
 ): AssignmentEditContext {
-  const projectId = assignment?.project;
-  const userId = assignment?.user;
-  const month = assignment?.month;
+  const projectId = target?.project;
+  const userId = target?.user;
+  const month = target?.month;
 
   const query = useApiQuery(
     async () => {

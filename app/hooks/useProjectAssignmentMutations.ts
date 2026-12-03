@@ -1,5 +1,6 @@
 import { useCallback, useState } from "react";
 import {
+  monthlyAssignmentsCreate,
   monthlyAssignmentsDestroy,
   monthlyAssignmentsPartialUpdate,
 } from "~/lib/api/generated/monthly-assignments/monthly-assignments";
@@ -8,6 +9,7 @@ import type {
   ProjectParticipantCreateRequest,
   ProjectParticipantResponse,
   PatchedProjectMonthlyAssignmentRequest,
+  ProjectMonthlyAssignmentRequest,
 } from "~/lib/api/generated/models";
 import { projectsCreate, projectsParticipantsCreate } from "~/lib/api/generated/projects/projects";
 import { apiErrorMessage, throwOnError } from "~/lib/api/api-error";
@@ -17,6 +19,9 @@ export type ProjectAssignmentMutations = {
   setError: (err: string) => void;
   updateAssignment: (id: number, patch: PatchedProjectMonthlyAssignmentRequest) => Promise<boolean>;
   deleteAssignment: (id: number) => Promise<boolean>;
+  /** Add one month's row for an existing participant (割当を追加). The backend links the row to the
+   * (project, user) participant and rejects a user who isn't one (kippo#75 O2). */
+  addAssignment: (payload: ProjectMonthlyAssignmentRequest) => Promise<boolean>;
   /** Add a project participant: one row per month over the remaining period (kippo#72, #75 R1).
    * Resolves to the created rows + skipped months, or null on failure (error set). */
   addParticipant: (
@@ -67,6 +72,14 @@ export function useProjectAssignmentMutations(
     (id: number) => wrap(() => monthlyAssignmentsDestroy(id), "割当の削除に失敗しました"),
     [wrap],
   );
+  const addAssignment = useCallback(
+    (payload: ProjectMonthlyAssignmentRequest) =>
+      wrap(
+        async () => throwOnError(await monthlyAssignmentsCreate(payload)),
+        "割当の追加に失敗しました",
+      ),
+    [wrap],
+  );
   const addParticipant = useCallback(
     async (projectId: string, payload: ProjectParticipantCreateRequest) => {
       let result: ProjectParticipantResponse | null = null;
@@ -93,6 +106,7 @@ export function useProjectAssignmentMutations(
     setError: setHookError,
     updateAssignment,
     deleteAssignment,
+    addAssignment,
     addParticipant,
     createProject,
   };

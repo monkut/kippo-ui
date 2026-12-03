@@ -24,11 +24,12 @@ const displayName = (row: { user_display_name: string; user_username: string }) 
 
 /** Participants joined with the project's rows for the month. Rows without a participant (created
  * before kippo#75) are kept so the month total stays complete. The edited user's percentage is the
- * unsaved form value. Sorted by name, the edited user first. */
+ * unsaved form value (also for a participant who has no row that month yet: 割当を追加). Sorted by
+ * name, the edited user first. */
 export function buildParticipantRows(
   participants: ProjectParticipant[],
   projectMonthRows: ProjectMonthlyAssignment[],
-  editing: ProjectMonthlyAssignment,
+  editing: { user: string },
   editingPercentage: number,
 ): ParticipantMonthRow[] {
   const rowByUser = new Map(projectMonthRows.map((r) => [r.user, r]));
@@ -64,7 +65,7 @@ export function buildParticipantRows(
 }
 
 /** The project whose percentage the modal is changing: the edited row's project (割当の編集) or
- * the project a participant is being added to (参加者を追加). */
+ * the project a month or a participant is being added to (割当を追加, 参加者を追加). */
 export type TargetProject = { project: string; project_name: string };
 
 /** The user's rows for the month on every project, the target project first with the unsaved form

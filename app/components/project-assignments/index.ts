@@ -1,3 +1,5 @@
+export { AddAssignmentModal } from "./AddAssignmentModal";
+export type { AddAssignmentTarget } from "./AddAssignmentModal";
 export { AddParticipantModal } from "./AddParticipantModal";
 export { AssignmentsTable } from "./AssignmentsTable";
 export { CreateProjectModal } from "./CreateProjectModal";
