@@ -260,4 +260,60 @@ describe("MonthlyAssignmentMatrix — inline cell edit (#22, kippo#86)", () => {
     expect(aliceBtn?.getAttribute("title")).not.toContain("過去月のためロック");
     expect(aliceBtn?.getAttribute("title")).toContain("Enter で保存");
   });
+  test("clearing the only cell of a user not in members keeps the column and its input", async () => {
+    const zed = makeAssignment({ id: 9, user: "u-9", user_display_name: "Zed", percentage: 40 });
+    renderMatrix(root, {
+      ...baseProps,
+      assignments: [aliceAssignment, zed],
+      onCellCommit: async () => {},
+    });
+
+    (await waitFor(() => cellButtonByText(container, "40%")))?.click();
+    const input = await waitFor(() => cellInput(container));
+    if (!input) throw new Error("no input");
+    typeInto(input, "");
+    await new Promise((r) => setTimeout(r, 50));
+    expect(cellInput(container)).not.toBeNull();
+    expect(container.querySelector("thead")?.textContent).toContain("Zed");
+  });
+
+  test("no cell opens while a save is pending", async () => {
+    let finish: () => void = () => {};
+    const onCellCommit = vi.fn(
+      (_args: MatrixCellCommitArgs) => new Promise<void>((resolve) => (finish = resolve)),
+    );
+    renderMatrix(root, { ...baseProps, onCellCommit });
+
+    (await waitFor(() => cellButtonByText(container, "—")))?.click();
+    const input = await waitFor(() => cellInput(container));
+    if (!input) throw new Error("no input");
+    typeInto(input, "20");
+    pressKey(input, "Enter");
+    await waitFor(() => onCellCommit.mock.calls.length > 0);
+
+    // The pending cell shows 20% but cannot be reopened, and neither can any other cell.
+    const pendingBtn = await waitFor(() => cellButtonByText(container, "20%"));
+    expect(pendingBtn?.disabled).toBe(true);
+    pendingBtn?.click();
+    cellButtonByText(container, "50%")?.click();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(cellInput(container)).toBeNull();
+
+    finish();
+    await waitFor(() => cellButtonByText(container, "50%")?.disabled === false);
+    expect(cellButtonByText(container, "50%")?.disabled).toBe(false);
+    expect(onCellCommit).toHaveBeenCalledTimes(1);
+  });
+
+  test("a project with no cells has no 月合計 tooltip", async () => {
+    const empty = makeProject({ id: "p-2", name: "Project 2" });
+    renderMatrix(root, { ...baseProps, projects: [project, empty], onCellCommit: async () => {} });
+
+    await waitFor(() => container.querySelector("table"));
+    const rows = Array.from(container.querySelectorAll("tbody tr"));
+    const emptyRow = rows.find((r) => r.textContent?.includes("Project 2"));
+    const totalCell = emptyRow?.querySelectorAll("td")[5];
+    expect(totalCell?.textContent).toBe("—");
+    expect(totalCell?.getAttribute("title")).toBeNull();
+  });
 });

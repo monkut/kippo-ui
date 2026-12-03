@@ -65,11 +65,18 @@ export function useProjectAssignmentMutations(
 
   const updateAssignment = useCallback(
     (id: number, patch: PatchedProjectMonthlyAssignmentRequest) =>
-      wrap(() => monthlyAssignmentsPartialUpdate(id, patch), "割当の更新に失敗しました"),
+      wrap(
+        async () => throwOnError(await monthlyAssignmentsPartialUpdate(id, patch)),
+        "割当の更新に失敗しました",
+      ),
     [wrap],
   );
   const deleteAssignment = useCallback(
-    (id: number) => wrap(() => monthlyAssignmentsDestroy(id), "割当の削除に失敗しました"),
+    (id: number) =>
+      wrap(
+        async () => throwOnError(await monthlyAssignmentsDestroy(id)),
+        "割当の削除に失敗しました",
+      ),
     [wrap],
   );
   const addAssignment = useCallback(

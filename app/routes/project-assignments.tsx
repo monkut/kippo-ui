@@ -36,6 +36,7 @@ export default function ProjectAssignmentsMonthly() {
   const { isLoading, error, projects, hiddenLowConfidenceCount, assignments, members, refresh } =
     useMonthlyAssignments(month);
   const [mutationError, setMutationError] = useState("");
+  const handleCloseError = useCallback(() => setMutationError(""), []);
   const mutations = useProjectAssignmentMutations(refresh, setMutationError);
   const [cellNotice, setCellNotice] = useState<string | null>(null);
   const commitCell = useMatrixCellCommit(month, mutations, setCellNotice);
@@ -83,8 +84,6 @@ export default function ProjectAssignmentsMonthly() {
     );
   }
   if (!user) return null;
-
-  const combinedError = error || mutationError;
 
   return (
     <Layout title="月別プロジェクト割当">
@@ -137,9 +136,8 @@ export default function ProjectAssignmentsMonthly() {
             {cellNotice}
           </div>
         )}
-        {combinedError && (
-          <div className="rounded-md bg-red-50 p-4 text-sm text-red-800">{combinedError}</div>
-        )}
+        {error && <div className="rounded-md bg-red-50 p-4 text-sm text-red-800">{error}</div>}
+        {mutationError && <DismissibleError message={mutationError} onClose={handleCloseError} />}
         {isLoading ? (
           <LoadingPanel />
         ) : (
@@ -190,6 +188,34 @@ function HideUnassignedToggle({
       <label htmlFor="hide-unassigned-members" className="cursor-pointer select-none">
         未割当メンバーを非表示{count > 0 ? ` (${count})` : ""}
       </label>
+    </div>
+  );
+}
+
+/** How long a save error stays up before it closes itself. */
+const MUTATION_ERROR_DISMISS_MS = 10_000;
+
+/** A save error: closes itself after MUTATION_ERROR_DISMISS_MS, or on ✕. */
+function DismissibleError({ message, onClose }: { message: string; onClose: () => void }) {
+  useEffect(() => {
+    const timer = window.setTimeout(onClose, MUTATION_ERROR_DISMISS_MS);
+    return () => window.clearTimeout(timer);
+  }, [message, onClose]);
+  return (
+    <div
+      role="alert"
+      className="flex items-start justify-between gap-4 rounded-md bg-red-50 p-4 text-sm text-red-800"
+    >
+      <span className="whitespace-pre-line">{message}</span>
+      <button
+        type="button"
+        onClick={onClose}
+        aria-label="エラーを閉じる"
+        title="閉じる"
+        className="shrink-0 text-red-600 hover:text-red-900"
+      >
+        ✕
+      </button>
     </div>
   );
 }

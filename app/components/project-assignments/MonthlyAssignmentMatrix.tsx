@@ -74,17 +74,18 @@ function MonthlyAssignmentMatrixImpl({
     return map;
   }, [assignments]);
 
-  // #21 F5: when `hideUnassigned` is on, drop member columns whose monthly userTotal is 0 —
-  // except the column being edited, which must not vanish while its input is open.
-  const editingUserId = editor.draft?.userId;
+  // Columns come from the saved rows, so clearing a user's only cell doesn't remove the column (and
+  // its open input). #21 F5: when `hideUnassigned` is on, drop member columns whose monthly
+  // userTotal is 0 — except the column being edited or saved.
+  const draftUserId = editor.draft?.userId;
   const visibleUsers = useMemo(
     () =>
       hideUnassigned
-        ? draftMatrix.users.filter(
-            (u) => (draftMatrix.userTotals.get(u.user_id) ?? 0) > 0 || u.user_id === editingUserId,
+        ? matrix.users.filter(
+            (u) => (draftMatrix.userTotals.get(u.user_id) ?? 0) > 0 || u.user_id === draftUserId,
           )
-        : draftMatrix.users,
-    [draftMatrix.users, draftMatrix.userTotals, hideUnassigned, editingUserId],
+        : matrix.users,
+    [matrix.users, draftMatrix.userTotals, hideUnassigned, draftUserId],
   );
 
   const [sortConfig, setSortConfig] = useState<SortConfig | null>(null);
@@ -122,7 +123,7 @@ function MonthlyAssignmentMatrixImpl({
                 key={row.project.id}
                 row={row}
                 users={visibleUsers}
-                cellMode={{ canEdit, locked: !editableMonth, isSaving }}
+                cellMode={{ canEdit, locked: !editableMonth, isSaving: isSaving || editor.isBusy }}
                 editor={editor}
                 assignmentByCell={assignmentByCell}
               />
@@ -155,13 +156,15 @@ function parsePercentage(value: string): number | null | undefined {
 const toDraft = (edit: CellEdit, percentage: number | null): CellDraft => ({
   projectId: edit.project.id,
   userId: edit.user.user_id,
+  userDisplayName: edit.user.display_name,
   percentage: percentage ?? 0,
 });
 
-/** Inline cell editing (kiconiaworks/kippo#86): one cell at a time. `commit` runs once per edit —
- * Enter and the blur that follows the input's removal both call it, and the ref drops the second.
- * The committed value stays overlaid (`pending`) until the save and refresh finish, so the cell
- * doesn't flash its old value. */
+/** Inline cell editing (kiconiaworks/kippo#86): one cell at a time. `handleCommit` runs once per
+ * edit — Enter and the blur that follows the input's removal both call it, and the ref drops the
+ * second. The committed value stays overlaid (`pending`) until the save and refresh finish, so the
+ * cell doesn't flash its old value; while it is pending (`isBusy`) no cell can be opened, so a
+ * second save can't start before the first one ends. */
 function useCellEditor(onCommit?: (args: MatrixCellCommitArgs) => Promise<void>) {
   const [editing, setEditing] = useState<CellEdit | null>(null);
   const [pending, setPending] = useState<CellDraft | null>(null);
@@ -171,36 +174,43 @@ function useCellEditor(onCommit?: (args: MatrixCellCommitArgs) => Promise<void>)
     setEditing(next);
   }, []);
 
-  const start = useCallback(
+  const pendingRef = useRef(false);
+  const handleStart = useCallback(
     (
       project: KippoProject,
       user: MonthlyMatrixUser,
       assignment: ProjectMonthlyAssignment | null,
       percentage: number | null,
-    ) =>
-      update({ project, user, assignment, value: percentage === null ? "" : String(percentage) }),
+    ) => {
+      if (pendingRef.current) return;
+      update({ project, user, assignment, value: percentage === null ? "" : String(percentage) });
+    },
     [update],
   );
-  const change = useCallback(
+  const handleChange = useCallback(
     (value: string) => {
       if (editingRef.current) update({ ...editingRef.current, value });
     },
     [update],
   );
-  const cancel = useCallback(() => update(null), [update]);
-  const commit = useCallback(() => {
+  const handleCancel = useCallback(() => update(null), [update]);
+  const handleCommit = useCallback(() => {
     const current = editingRef.current;
     if (!current) return;
     update(null);
     const percentage = parsePercentage(current.value);
     if (percentage === undefined || !onCommit) return;
+    pendingRef.current = true;
     setPending(toDraft(current, percentage));
     onCommit({
       project: current.project,
       user: current.user,
       assignment: current.assignment,
       percentage,
-    }).finally(() => setPending(null));
+    }).finally(() => {
+      pendingRef.current = false;
+      setPending(null);
+    });
   }, [onCommit, update]);
 
   const draft = useMemo<CellDraft | null>(
@@ -208,7 +218,15 @@ function useCellEditor(onCommit?: (args: MatrixCellCommitArgs) => Promise<void>)
     [editing, pending],
   );
 
-  return { editing, draft, start, change, cancel, commit };
+  return {
+    editing,
+    draft,
+    isBusy: pending !== null,
+    handleStart,
+    handleChange,
+    handleCancel,
+    handleCommit,
+  };
 }
 
 function EmptyState() {
@@ -381,10 +399,7 @@ function ProjectRow({
       </td>
       <td className="py-2 px-3 text-gray-600 tabular-nums">{row.project.start_date ?? "—"}</td>
       <td className="py-2 px-3 text-gray-600 tabular-nums">{row.project.target_date ?? "—"}</td>
-      <td
-        className="py-2 px-3 text-right font-medium text-gray-700 whitespace-nowrap tabular-nums"
-        title={totalTooltip}
-      >
+      <td className="py-2 px-3 text-right font-medium text-gray-700 whitespace-nowrap tabular-nums">
         {row.cells.size > 0 ? (
           <a
             href={`${urlPrefix}/projects/project/${row.project.id}/status/`}
@@ -466,14 +481,14 @@ function PercentageCell({
       <CellInput
         value={editing.value}
         label={`${user.display_name} の割当 (%)`}
-        onChange={editor.change}
-        onCommit={editor.commit}
-        onCancel={editor.cancel}
+        onChange={editor.handleChange}
+        onCommit={editor.handleCommit}
+        onCancel={editor.handleCancel}
       />
     );
   }
 
-  const handleStart = () => editor.start(project, user, assignment, cell?.percentage ?? null);
+  const handleClick = () => editor.handleStart(project, user, assignment, cell?.percentage ?? null);
 
   if (!cell) {
     if (!cellMode.canEdit) {
@@ -489,7 +504,7 @@ function PercentageCell({
     return (
       <button
         type="button"
-        onClick={handleStart}
+        onClick={handleClick}
         disabled={cellMode.isSaving}
         className={`${CELL_BOX} text-gray-300 hover:bg-indigo-50 hover:text-indigo-600 cursor-pointer disabled:cursor-wait`}
         title={EMPTY_CELL_ADD_TITLE}
@@ -521,7 +536,7 @@ function PercentageCell({
   return (
     <button
       type="button"
-      onClick={handleStart}
+      onClick={handleClick}
       disabled={cellMode.isSaving}
       className={`${sharedClass} hover:bg-indigo-200 cursor-pointer disabled:cursor-wait`}
       title={`${baseTooltip}\n${EDIT_HINT}`}

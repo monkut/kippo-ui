@@ -150,10 +150,17 @@ export type MatrixCellCommitArgs = {
 
 /** The cell being edited inline and its unsaved %, overlaid on the month's rows so the
  * ユーザー月合計 and 月合計 (%) totals follow the input. */
-export type CellDraft = { projectId: string; userId: string; percentage: number };
+export type CellDraft = {
+  projectId: string;
+  userId: string;
+  /** The column's name, carried on the overlay row: the user may have no other row this month. */
+  userDisplayName: string;
+  percentage: number;
+};
 
 /** The month's rows with `draft` applied: the cell's rows replaced by one row at the draft %
- * (none when the draft is 0). Only project / user / percentage of the overlay row are read. */
+ * (none when the draft is 0). Only project / user / user_display_name / percentage of the overlay row
+ * are read. */
 export function applyCellDraft(
   assignments: ProjectMonthlyAssignment[],
   draft: CellDraft | null,
@@ -166,25 +173,18 @@ export function applyCellDraft(
   const overlay = {
     project: draft.projectId,
     user: draft.userId,
+    user_display_name: draft.userDisplayName,
     percentage: draft.percentage,
   } as ProjectMonthlyAssignment;
   return [...rest, overlay];
 }
 
 /** User-selectable sort keys for the monthly assignment matrix column headers. */
-export type SortKey =
-  | "id"
-  | "customer_name"
-  | "name"
-  | "start_date"
-  | "target_date"
-  | "rowEffortDays"
-  | "rowTotal";
+export type SortKey = "id" | "customer_name" | "name" | "start_date" | "target_date" | "rowTotal";
 
 export type SortConfig = { key: SortKey; dir: "asc" | "desc" };
 
 function sortValueFor(row: MonthlyMatrixRow, key: SortKey): string | number | null {
-  if (key === "rowEffortDays") return row.rowEffortDays;
   if (key === "rowTotal") return row.rowTotal;
   return row.project[key] ?? null;
 }
