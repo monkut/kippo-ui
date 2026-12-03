@@ -1,12 +1,14 @@
 import { describe, expect, test } from "vitest";
 import { addMonths, firstOfMonth, lastOfMonth } from "~/lib/dates";
 import {
+  applyCellDraft,
   buildCellTooltip,
   buildMonthlyMatrix,
   compareActiveKippoProjects,
   formatPersonDays,
   formatRowMonthlyTotal,
   formatRowMonthlyTotalTooltip,
+  formatRowTotalTooltip,
   getProjectEffortSpentDays,
   isProjectInMonthWindow,
   type MonthlyMatrixRow,
@@ -815,5 +817,40 @@ describe("unassignedMemberNames (未割当メンバーを非表示 tooltip)", ()
       makeAssignment({ id: 2, user: "u-2", percentage: 0 }),
     ];
     expect(unassignedMemberNames(projects, assignments, members)).toEqual(["Bob", "Carol"]);
+  });
+});
+
+describe("applyCellDraft / formatRowTotalTooltip (kiconiaworks/kippo#86)", () => {
+  const rows = [
+    { project: "p-1", user: "u-1", percentage: 50 },
+    { project: "p-1", user: "u-2", percentage: 20 },
+  ] as ProjectMonthlyAssignment[];
+
+  test("the draft replaces the cell's row, adds one for an empty cell, and drops it at 0", () => {
+    const pct = (list: ProjectMonthlyAssignment[]) =>
+      list.map((a) => `${a.user}:${a.percentage}`).sort();
+    expect(pct(applyCellDraft(rows, null))).toEqual(["u-1:50", "u-2:20"]);
+    expect(pct(applyCellDraft(rows, { projectId: "p-1", userId: "u-1", percentage: 30 }))).toEqual([
+      "u-1:30",
+      "u-2:20",
+    ]);
+    expect(pct(applyCellDraft(rows, { projectId: "p-1", userId: "u-3", percentage: 10 }))).toEqual([
+      "u-1:50",
+      "u-2:20",
+      "u-3:10",
+    ]);
+    expect(pct(applyCellDraft(rows, { projectId: "p-1", userId: "u-1", percentage: 0 }))).toEqual([
+      "u-2:20",
+    ]);
+  });
+
+  test("the 月合計 (%) tooltip carries the person-days and, with a budget, the budget share", () => {
+    expect(formatRowTotalTooltip(4.65, null, null)).toBe(
+      "人日: 4.7人日 (Σ 割当% × 当月稼働可能日数)",
+    );
+    const withBudget = formatRowTotalTooltip(4, 20, 10);
+    expect(withBudget).toContain("予算比: 4/(20 - 10) 40%");
+    expect(withBudget).toContain("Total Project Staff Days: 20");
+    expect(formatRowTotalTooltip(null, 20, 10)).toContain("当月稼働可能日数が不明");
   });
 });

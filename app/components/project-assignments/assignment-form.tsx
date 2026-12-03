@@ -1,6 +1,6 @@
-// Shared form pieces for the project-assignment modals (AddParticipantModal, AddAssignmentModal).
+// Shared form pieces for the project-assignment modals (AddParticipantModal).
 import { useEffect, useId, useMemo, useState } from "react";
-import type { OrganizationMember, RoleEnum } from "~/lib/api/generated/models";
+import type { OrganizationMember } from "~/lib/api/generated/models";
 import { projectsMembersRetrieve } from "~/lib/api/generated/projects/projects";
 import { memberMatchesQuery } from "./member-search";
 import { isExcludedUsername, memberDisplayName } from "./utils";
@@ -62,13 +62,10 @@ export function ModalShell({
   title,
   onClose,
   children,
-  wide = false,
 }: {
   title: string;
   onClose: () => void;
   children: React.ReactNode;
-  /** max-w-2xl, for modals with context tables (割当を追加); default max-w-lg. */
-  wide?: boolean;
 }) {
   return (
     <div className="fixed inset-0 z-50 overflow-y-auto">
@@ -79,9 +76,7 @@ export function ModalShell({
         className="fixed inset-0 bg-black bg-opacity-25 cursor-default"
       />
       <div className="flex min-h-full items-center justify-center p-4">
-        <div
-          className={`relative bg-white rounded-lg shadow-xl ${wide ? "max-w-2xl" : "max-w-lg"} w-full p-6`}
-        >
+        <div className="relative bg-white rounded-lg shadow-xl max-w-lg w-full p-6">
           <h3 className="text-lg font-medium text-gray-900 mb-4">{title}</h3>
           {children}
         </div>
@@ -279,49 +274,6 @@ export function ModalActions({
       >
         {isSaving ? "保存中..." : submitLabel}
       </button>
-    </div>
-  );
-}
-
-const ROLE_OPTIONS: ReadonlyArray<{ value: RoleEnum | ""; label: string }> = [
-  { value: "", label: "(指定なし)" },
-  // Raw values, as the admin shows them (the backend defines no display labels).
-  { value: "developer", label: "developer" },
-  { value: "project_manager", label: "project_manager" },
-  { value: "tester", label: "tester" },
-];
-
-/** Billing-rate role for a new participant's monthly assignments. */
-export function RoleField({
-  value,
-  onChange,
-  disabled,
-}: {
-  value: RoleEnum | "";
-  onChange: (v: RoleEnum | "") => void;
-  disabled: boolean;
-}) {
-  return (
-    <div>
-      <label
-        htmlFor="add-participant-role"
-        className="block text-sm font-medium text-gray-700 mb-1"
-      >
-        ロール
-      </label>
-      <select
-        id="add-participant-role"
-        value={value}
-        onChange={(e) => onChange(e.target.value as RoleEnum | "")}
-        disabled={disabled}
-        className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 disabled:bg-gray-100"
-      >
-        {ROLE_OPTIONS.map((option) => (
-          <option key={option.value} value={option.value}>
-            {option.label}
-          </option>
-        ))}
-      </select>
     </div>
   );
 }

@@ -1,5 +1,3 @@
-export { AddAssignmentModal } from "./AddAssignmentModal";
-export type { AddAssignmentTarget } from "./AddAssignmentModal";
 export { AddParticipantModal } from "./AddParticipantModal";
 export { AssignmentsTable } from "./AssignmentsTable";
 export { CreateProjectModal } from "./CreateProjectModal";
@@ -8,7 +6,7 @@ export { ForecastBar } from "./ForecastBar";
 export { MonthPicker } from "./MonthPicker";
 export { MonthlyAssignmentMatrix } from "./MonthlyAssignmentMatrix";
 export { ParticipantsList } from "./ParticipantsList";
-export type { MatrixCellClickArgs } from "./MonthlyAssignmentMatrix";
+export type { MatrixCellCommitArgs } from "./MonthlyAssignmentMatrix";
 export { addMonths, firstOfMonth, firstOfNextMonth, formatMonth } from "~/lib/dates";
 export {
   buildGrid,

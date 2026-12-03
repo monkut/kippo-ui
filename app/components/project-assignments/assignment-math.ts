@@ -120,6 +120,29 @@ export function formatRowMonthlyTotal(
   return `${formatPersonDays(rowEffortDays)}人日`;
 }
 
+/** Tooltip of the 月合計 (%) cell (kiconiaworks/kippo#86): the person-days behind the % sum and,
+ * when the project has a 割当人日 budget, the month's share of it. */
+export function formatRowTotalTooltip(
+  rowEffortDays: number | null,
+  allocatedStaffDays: number | null | undefined,
+  effortSpentDays: number | null | undefined,
+): string {
+  if (typeof rowEffortDays !== "number") return "人日: — (当月稼働可能日数が不明)";
+  const lines = [`人日: ${formatPersonDays(rowEffortDays)}人日 (Σ 割当% × 当月稼働可能日数)`];
+  if (typeof allocatedStaffDays === "number" && allocatedStaffDays > 0) {
+    lines.push(
+      `予算比: ${formatRowMonthlyTotal(rowEffortDays, allocatedStaffDays, effortSpentDays)}`,
+    );
+  }
+  const breakdown = formatRowMonthlyTotalTooltip(
+    rowEffortDays,
+    allocatedStaffDays,
+    effortSpentDays,
+  );
+  if (breakdown) lines.push(breakdown);
+  return lines.join("\n");
+}
+
 /** Compose the multi-line tooltip shown on each project × member percentage cell.
  *
  * Falls back to "<memberName>\n<baseTitle>" when the member's monthly availability

@@ -1,16 +1,19 @@
-import { memo, useCallback, useMemo, useState } from "react";
+import { memo, useCallback, useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
+import { HoursInput } from "~/components/weekly-effort/HoursInput";
 import type { KippoProject, ProjectMonthlyAssignment } from "~/lib/api/generated/models";
 import {
+  applyCellDraft,
   buildCellTooltip,
   buildMonthlyMatrix,
   ASSIGNMENT_CELL,
+  type CellDraft,
   type CellState,
-  formatRowMonthlyTotal,
-  formatRowMonthlyTotalTooltip,
+  formatRowTotalTooltip,
   getProjectEffortSpentDays,
   MATRIX_CONFIDENCE_RULE,
   MAX_PERCENTAGE_PER_MONTH,
+  type MatrixCellCommitArgs,
   type MonthlyAssignmentMatrixProps,
   type MonthlyMatrixRow,
   type MonthlyMatrixUser,
@@ -19,15 +22,7 @@ import {
   sortMatrixRows,
 } from "./utils";
 
-/** Click target produced by a matrix cell in an editable month. `assignment` is the filled cell's
- * row (割当を編集), looked up by (project, user) from the month's raw list, NOT from the merged
- * CellState — the edit modal needs the record's id. Null for an empty cell (割当を追加,
- * kiconiaworks/kippo#86). */
-export type MatrixCellClickArgs = {
-  project: KippoProject;
-  user: MonthlyMatrixUser;
-  assignment: ProjectMonthlyAssignment | null;
-};
+export type { MatrixCellCommitArgs } from "./utils";
 
 // プロジェクトID, 顧客, プロジェクト名, 開始日, 終了日, 月合計
 const FIXED_HEADER_COL_COUNT = 6;
@@ -46,19 +41,30 @@ function MonthlyAssignmentMatrixImpl({
   members,
   hideUnassigned = false,
   editableMonth = false,
-  onCellClick,
+  onCellCommit,
+  isSaving = false,
 }: MonthlyAssignmentMatrixProps) {
+  const editor = useCellEditor(onCellCommit);
+  const canEdit = editableMonth && !!onCellCommit;
+
+  // Saved rows drive the row order and the cell → row lookup; the draft overlay only changes the
+  // displayed totals, so a row never moves under the input while typing.
   const matrix = useMemo(
     () => buildMonthlyMatrix(projects, assignments, members),
     [projects, assignments, members],
   );
+  const draftMatrix = useMemo(
+    () =>
+      editor.draft
+        ? buildMonthlyMatrix(projects, applyCellDraft(assignments, editor.draft), members)
+        : matrix,
+    [projects, assignments, members, editor.draft, matrix],
+  );
 
-  // (project_id, user_id) → original ProjectMonthlyAssignment, used to resolve
-  // the underlying record when a cell is clicked. The matrix builder merges
-  // duplicate (project, user) rows into one CellState (no id), so for the
-  // edit-cell path we need the source record — `EditAssignmentModal` patches
-  // by id. When duplicates exist for a (project, user) slot, we deterministically
-  // pick the first one; in practice the backend doesn't emit duplicates.
+  // (project_id, user_id) → saved ProjectMonthlyAssignment, used to resolve the record behind a
+  // cell when its edit is committed (update / delete by id). The matrix builder merges duplicate
+  // (project, user) rows into one CellState (no id); duplicates pick the first row
+  // deterministically — in practice the backend doesn't emit them.
   const assignmentByCell = useMemo(() => {
     const map = new Map<string, ProjectMonthlyAssignment>();
     for (const a of assignments) {
@@ -68,22 +74,24 @@ function MonthlyAssignmentMatrixImpl({
     return map;
   }, [assignments]);
 
-  // #21 F5: when `hideUnassigned` is on, drop member columns whose monthly
-  // userTotal is 0. Filtering only the rendered list keeps `matrix.userTotals`
-  // intact so the totals row aligns with whichever columns remain.
+  // #21 F5: when `hideUnassigned` is on, drop member columns whose monthly userTotal is 0 —
+  // except the column being edited, which must not vanish while its input is open.
+  const editingUserId = editor.draft?.userId;
   const visibleUsers = useMemo(
     () =>
       hideUnassigned
-        ? matrix.users.filter((u) => (matrix.userTotals.get(u.user_id) ?? 0) > 0)
-        : matrix.users,
-    [matrix.users, matrix.userTotals, hideUnassigned],
+        ? draftMatrix.users.filter(
+            (u) => (draftMatrix.userTotals.get(u.user_id) ?? 0) > 0 || u.user_id === editingUserId,
+          )
+        : draftMatrix.users,
+    [draftMatrix.users, draftMatrix.userTotals, hideUnassigned, editingUserId],
   );
 
   const [sortConfig, setSortConfig] = useState<SortConfig | null>(null);
-  const sortedRows = useMemo(
-    () => sortMatrixRows(matrix.rows, sortConfig),
-    [matrix.rows, sortConfig],
-  );
+  const sortedRows = useMemo(() => {
+    const draftRows = new Map(draftMatrix.rows.map((r) => [r.project.id, r]));
+    return sortMatrixRows(matrix.rows, sortConfig).map((r) => draftRows.get(r.project.id) ?? r);
+  }, [matrix.rows, draftMatrix.rows, sortConfig]);
 
   // 3-state cycle on click: asc → desc → default (null). Clicking a new column starts at asc.
   const handleSort = useCallback((key: SortKey) => {
@@ -106,7 +114,7 @@ function MonthlyAssignmentMatrixImpl({
         <table className="w-full text-sm">
           <thead className="sticky top-0 z-10 bg-white">
             <HeaderRow users={visibleUsers} sortConfig={sortConfig} onSort={handleSort} />
-            <UserTotalsRow users={visibleUsers} userTotals={matrix.userTotals} />
+            <UserTotalsRow users={visibleUsers} userTotals={draftMatrix.userTotals} />
           </thead>
           <tbody>
             {sortedRows.map((row) => (
@@ -114,8 +122,8 @@ function MonthlyAssignmentMatrixImpl({
                 key={row.project.id}
                 row={row}
                 users={visibleUsers}
-                editableMonth={editableMonth}
-                onCellClick={onCellClick}
+                cellMode={{ canEdit, locked: !editableMonth, isSaving }}
+                editor={editor}
                 assignmentByCell={assignmentByCell}
               />
             ))}
@@ -125,6 +133,82 @@ function MonthlyAssignmentMatrixImpl({
       <Legend />
     </section>
   );
+}
+
+/** The cell open for inline editing, with the input's raw text. */
+type CellEdit = {
+  project: KippoProject;
+  user: MonthlyMatrixUser;
+  assignment: ProjectMonthlyAssignment | null;
+  value: string;
+};
+
+type CellEditor = ReturnType<typeof useCellEditor>;
+
+/** Entered text → percentage: null when cleared, undefined when not a number (the edit is dropped). */
+function parsePercentage(value: string): number | null | undefined {
+  if (value.trim() === "") return null;
+  const n = Number(value);
+  return Number.isFinite(n) && n >= 0 ? Math.round(n) : undefined;
+}
+
+const toDraft = (edit: CellEdit, percentage: number | null): CellDraft => ({
+  projectId: edit.project.id,
+  userId: edit.user.user_id,
+  percentage: percentage ?? 0,
+});
+
+/** Inline cell editing (kiconiaworks/kippo#86): one cell at a time. `commit` runs once per edit —
+ * Enter and the blur that follows the input's removal both call it, and the ref drops the second.
+ * The committed value stays overlaid (`pending`) until the save and refresh finish, so the cell
+ * doesn't flash its old value. */
+function useCellEditor(onCommit?: (args: MatrixCellCommitArgs) => Promise<void>) {
+  const [editing, setEditing] = useState<CellEdit | null>(null);
+  const [pending, setPending] = useState<CellDraft | null>(null);
+  const editingRef = useRef<CellEdit | null>(null);
+  const update = useCallback((next: CellEdit | null) => {
+    editingRef.current = next;
+    setEditing(next);
+  }, []);
+
+  const start = useCallback(
+    (
+      project: KippoProject,
+      user: MonthlyMatrixUser,
+      assignment: ProjectMonthlyAssignment | null,
+      percentage: number | null,
+    ) =>
+      update({ project, user, assignment, value: percentage === null ? "" : String(percentage) }),
+    [update],
+  );
+  const change = useCallback(
+    (value: string) => {
+      if (editingRef.current) update({ ...editingRef.current, value });
+    },
+    [update],
+  );
+  const cancel = useCallback(() => update(null), [update]);
+  const commit = useCallback(() => {
+    const current = editingRef.current;
+    if (!current) return;
+    update(null);
+    const percentage = parsePercentage(current.value);
+    if (percentage === undefined || !onCommit) return;
+    setPending(toDraft(current, percentage));
+    onCommit({
+      project: current.project,
+      user: current.user,
+      assignment: current.assignment,
+      percentage,
+    }).finally(() => setPending(null));
+  }, [onCommit, update]);
+
+  const draft = useMemo<CellDraft | null>(
+    () => (editing ? toDraft(editing, parsePercentage(editing.value) ?? null) : pending),
+    [editing, pending],
+  );
+
+  return { editing, draft, start, change, cancel, commit };
 }
 
 function EmptyState() {
@@ -183,12 +267,12 @@ function HeaderRow({
         className="py-2 px-3 min-w-[6rem]"
       />
       <SortableHeader
-        label="月合計 (人日)"
-        sortKey="rowEffortDays"
+        label="月合計 (%)"
+        sortKey="rowTotal"
         sortConfig={sortConfig}
         onSort={onSort}
         className="py-2 px-3 min-w-[5rem] text-right whitespace-nowrap"
-        titleHint="月の合計工数 (人日)。各セルの % × 担当者の当月稼働可能日数 の合計です。"
+        titleHint="表示月の割当 (%) の合計。セルにカーソルを合わせると人日 (Σ 割当% × 当月稼働可能日数) と予算比を表示します。"
       />
       {users.map((user, index) => (
         <th
@@ -249,29 +333,28 @@ function SortableHeader({
   );
 }
 
+/** How cells of the displayed month behave: editable inline, locked (past month), or read-only. */
+type CellMode = { canEdit: boolean; locked: boolean; isSaving: boolean };
+
 function ProjectRow({
   row,
   users,
-  editableMonth,
-  onCellClick,
+  cellMode,
+  editor,
   assignmentByCell,
 }: {
   row: MonthlyMatrixRow;
   users: MonthlyMatrixUser[];
-  editableMonth: boolean;
-  onCellClick?: (args: MatrixCellClickArgs) => void;
+  cellMode: CellMode;
+  editor: CellEditor;
   assignmentByCell: Map<string, ProjectMonthlyAssignment>;
 }) {
   const effortSpentDays = getProjectEffortSpentDays(row.project);
-  const breakdownTooltip =
-    typeof row.rowEffortDays === "number"
-      ? formatRowMonthlyTotalTooltip(
-          row.rowEffortDays,
-          row.project.allocated_staff_days,
-          effortSpentDays,
-        )
-      : null;
-  const cellTitle = breakdownTooltip ?? `% 合計: ${row.rowTotal}%`;
+  const totalTooltip = formatRowTotalTooltip(
+    row.rowEffortDays,
+    row.project.allocated_staff_days,
+    effortSpentDays,
+  );
   return (
     <tr className="border-b border-gray-100 last:border-0 align-top hover:bg-gray-50">
       <td className="py-2 pr-4">
@@ -283,7 +366,7 @@ function ProjectRow({
       <td className="py-2 pr-4 whitespace-nowrap">
         <Link
           to={`/projects/${row.project.id}/assignments`}
-          title="クリックして割当を追加・編集"
+          title="クリックして参加者・割当を確認"
           className="text-sm font-medium text-indigo-600 hover:text-indigo-500"
         >
           {row.project.name}
@@ -300,19 +383,15 @@ function ProjectRow({
       <td className="py-2 px-3 text-gray-600 tabular-nums">{row.project.target_date ?? "—"}</td>
       <td
         className="py-2 px-3 text-right font-medium text-gray-700 whitespace-nowrap tabular-nums"
-        title={cellTitle}
+        title={totalTooltip}
       >
-        {typeof row.rowEffortDays === "number" ? (
+        {row.cells.size > 0 ? (
           <a
             href={`${urlPrefix}/projects/project/${row.project.id}/status/`}
-            title={`${cellTitle}\nクリックでプロジェクトステータスを開く`}
+            title={`${totalTooltip}\nクリックでプロジェクトステータスを開く`}
             className="text-indigo-600 hover:text-indigo-500 hover:underline"
           >
-            {formatRowMonthlyTotal(
-              row.rowEffortDays,
-              row.project.allocated_staff_days,
-              effortSpentDays,
-            )}
+            {row.rowTotal}%
           </a>
         ) : (
           "—"
@@ -324,9 +403,9 @@ function ProjectRow({
             cell={row.cells.get(user.user_id)}
             user={user}
             project={row.project}
-            editableMonth={editableMonth}
-            onCellClick={onCellClick}
-            assignmentByCell={assignmentByCell}
+            cellMode={cellMode}
+            editor={editor}
+            assignment={assignmentByCell.get(`${row.project.id}::${user.user_id}`) ?? null}
           />
         </td>
       ))}
@@ -362,33 +441,62 @@ function CopyableProjectId({ projectId }: { projectId: string }) {
 
 const PAST_MONTH_LOCKED_TITLE = "過去月のためロック";
 const EMPTY_CELL_ADD_TITLE = "クリックして割当を追加";
+const EDIT_HINT = "クリックして編集（Enter で保存 / Esc で取消 / 空欄または 0 で削除）";
+const CELL_BOX =
+  "inline-flex items-center justify-center min-w-[2.75rem] px-1.5 py-0.5 rounded text-sm";
 
 function PercentageCell({
   cell,
   user,
   project,
-  editableMonth,
-  onCellClick,
-  assignmentByCell,
+  cellMode,
+  editor,
+  assignment,
 }: {
   cell: CellState | undefined;
   user: MonthlyMatrixUser;
   project: KippoProject;
-  editableMonth: boolean;
-  onCellClick?: (args: MatrixCellClickArgs) => void;
-  assignmentByCell: Map<string, ProjectMonthlyAssignment>;
+  cellMode: CellMode;
+  editor: CellEditor;
+  assignment: ProjectMonthlyAssignment | null;
 }) {
-  const assignment = assignmentByCell.get(`${project.id}::${user.user_id}`) ?? null;
-  const canClick = editableMonth && !!onCellClick;
-  const isClickable = canClick && assignment !== null;
+  const { editing } = editor;
+  if (editing && editing.project.id === project.id && editing.user.user_id === user.user_id) {
+    return (
+      <CellInput
+        value={editing.value}
+        label={`${user.display_name} の割当 (%)`}
+        onChange={editor.change}
+        onCommit={editor.commit}
+        onCancel={editor.cancel}
+      />
+    );
+  }
+
+  const handleStart = () => editor.start(project, user, assignment, cell?.percentage ?? null);
 
   if (!cell) {
+    if (!cellMode.canEdit) {
+      return (
+        <span
+          className="text-gray-300"
+          title={cellMode.locked ? PAST_MONTH_LOCKED_TITLE : undefined}
+        >
+          —
+        </span>
+      );
+    }
     return (
-      <EmptyCell
-        clickable={canClick}
-        locked={!editableMonth}
-        onClick={() => onCellClick?.({ project, user, assignment: null })}
-      />
+      <button
+        type="button"
+        onClick={handleStart}
+        disabled={cellMode.isSaving}
+        className={`${CELL_BOX} text-gray-300 hover:bg-indigo-50 hover:text-indigo-600 cursor-pointer disabled:cursor-wait`}
+        title={EMPTY_CELL_ADD_TITLE}
+        aria-label={`${user.display_name}: ${EMPTY_CELL_ADD_TITLE}`}
+      >
+        —
+      </button>
     );
   }
 
@@ -399,58 +507,66 @@ function PercentageCell({
     cell.percentage,
     user.available_work_days,
   );
-  const tooltip = isClickable ? baseTooltip : `${baseTooltip}\n${PAST_MONTH_LOCKED_TITLE}`;
-  const sharedClass = `inline-flex items-center justify-center min-w-[2.75rem] px-1.5 py-0.5 rounded text-sm font-medium tabular-nums ${style.className}`;
+  const sharedClass = `${CELL_BOX} font-medium tabular-nums ${style.className}`;
 
-  if (!isClickable) {
+  if (!cellMode.canEdit) {
     return (
-      <span className={sharedClass} title={tooltip}>
+      <span className={sharedClass} title={`${baseTooltip}\n${PAST_MONTH_LOCKED_TITLE}`}>
         {cell.percentage}%
       </span>
     );
   }
 
   // Hover layered on per-variant — matches AssignmentsTable's clickable cell.
-  const hoverClass = "hover:bg-indigo-200";
   return (
     <button
       type="button"
-      onClick={() => onCellClick?.({ project, user, assignment })}
-      className={`${sharedClass} ${hoverClass} cursor-pointer`}
-      title={tooltip}
+      onClick={handleStart}
+      disabled={cellMode.isSaving}
+      className={`${sharedClass} hover:bg-indigo-200 cursor-pointer disabled:cursor-wait`}
+      title={`${baseTooltip}\n${EDIT_HINT}`}
     >
       {cell.percentage}%
     </button>
   );
 }
 
-/** An empty slot: in an editable month a button that opens 割当を追加 (kippo#86). */
-function EmptyCell({
-  clickable,
-  locked,
-  onClick,
+/** The % input of the cell being edited: Enter or leaving the field saves, Escape cancels. Enter
+ * that closes a Japanese IME composition only confirms the text. */
+function CellInput({
+  value,
+  label,
+  onChange,
+  onCommit,
+  onCancel,
 }: {
-  clickable: boolean;
-  locked: boolean;
-  onClick: () => void;
+  value: string;
+  label: string;
+  onChange: (value: string) => void;
+  onCommit: () => void;
+  onCancel: () => void;
 }) {
-  if (!clickable) {
-    return (
-      <span className="text-gray-300" title={locked ? PAST_MONTH_LOCKED_TITLE : undefined}>
-        —
-      </span>
-    );
-  }
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="inline-flex items-center justify-center min-w-[2.75rem] px-1.5 py-0.5 rounded text-sm text-gray-300 hover:bg-indigo-50 hover:text-indigo-600 cursor-pointer"
-      title={EMPTY_CELL_ADD_TITLE}
-      aria-label={EMPTY_CELL_ADD_TITLE}
-    >
-      —
-    </button>
+    <HoursInput
+      autoFocus
+      value={value}
+      onValueChange={onChange}
+      onFocus={(e) => e.currentTarget.select()}
+      onKeyDown={(e) => {
+        if (e.nativeEvent.isComposing) return;
+        if (e.key === "Enter") {
+          e.preventDefault();
+          onCommit();
+        } else if (e.key === "Escape") {
+          e.preventDefault();
+          onCancel();
+        }
+      }}
+      onBlur={onCommit}
+      aria-label={label}
+      maxLength={3}
+      className="w-14 rounded border border-indigo-400 bg-white px-1 py-0.5 text-sm text-right tabular-nums focus:outline-none focus:ring-2 focus:ring-indigo-500"
+    />
   );
 }
 

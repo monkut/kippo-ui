@@ -1,11 +1,8 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Layout } from "~/components/layout";
 import {
-  AddAssignmentModal,
-  type AddAssignmentTarget,
   CreateProjectModal,
-  EditAssignmentModal,
-  type MatrixCellClickArgs,
+  type MatrixCellCommitArgs,
   MonthPicker,
   MonthlyAssignmentMatrix,
   firstOfMonth,
@@ -14,10 +11,11 @@ import {
   unassignedMemberNames,
 } from "~/components/project-assignments";
 import { useHideUnassignedToggle } from "~/hooks/useHideUnassignedToggle";
+import { useMatrixCellCommit } from "~/hooks/useMatrixCellCommit";
 import { useMonthSearchParam } from "~/hooks/useMonthSearchParam";
 import { useMonthlyAssignments } from "~/hooks/useMonthlyAssignments";
 import { useProjectAssignmentMutations } from "~/hooks/useProjectAssignmentMutations";
-import type { KippoProjectRequest, ProjectMonthlyAssignment } from "~/lib/api/generated/models";
+import type { KippoProjectRequest } from "~/lib/api/generated/models";
 import { useAuthGate } from "~/hooks/useAuthGate";
 
 export function meta() {
@@ -25,7 +23,7 @@ export function meta() {
 }
 
 /** True when the displayed month is the current month or later — gates the
- * matrix's click-to-edit / click-to-add interactions (#22). Past months stay
+ * matrix's inline cell edit (#22, kiconiaworks/kippo#86). Past months stay
  * read-only with a `過去月のためロック` tooltip. */
 export function isEditableMonth(displayedMonth: string, today: Date): boolean {
   return displayedMonth >= firstOfMonth(today);
@@ -39,8 +37,8 @@ export default function ProjectAssignmentsMonthly() {
     useMonthlyAssignments(month);
   const [mutationError, setMutationError] = useState("");
   const mutations = useProjectAssignmentMutations(refresh, setMutationError);
-  const [editTarget, setEditTarget] = useState<ProjectMonthlyAssignment | null>(null);
-  const [addTarget, setAddTarget] = useState<AddAssignmentTarget | null>(null);
+  const [cellNotice, setCellNotice] = useState<string | null>(null);
+  const commitCell = useMatrixCellCommit(month, mutations, setCellNotice);
   const [createOpen, setCreateOpen] = useState(false);
   const [createdProjectName, setCreatedProjectName] = useState<string | null>(null);
 
@@ -55,21 +53,15 @@ export default function ProjectAssignmentsMonthly() {
     [projects, assignments, members],
   );
 
-  // The edited row's project for EditAssignmentModal (customer name, start / target dates).
-  const editProject = useMemo(
-    () => (editTarget ? (projects.find((p) => p.id === editTarget.project) ?? null) : null),
-    [editTarget, projects],
+  // Inline cell edit (kiconiaworks/kippo#86): a new edit clears the previous notice / error.
+  const handleCellCommit = useCallback(
+    async (args: MatrixCellCommitArgs) => {
+      setCellNotice(null);
+      setMutationError("");
+      await commitCell(args);
+    },
+    [commitCell],
   );
-
-  // A filled cell edits its row; an empty cell adds the month (kiconiaworks/kippo#86).
-  const handleCellClick = ({ project, user, assignment }: MatrixCellClickArgs) => {
-    if (assignment) {
-      setEditTarget(assignment);
-      return;
-    }
-    setMutationError("");
-    setAddTarget({ project, userId: user.user_id, userName: user.display_name, month });
-  };
 
   const handleCreateProject = async (payload: KippoProjectRequest) => {
     const ok = await mutations.createProject(payload);
@@ -77,9 +69,10 @@ export default function ProjectAssignmentsMonthly() {
     return ok;
   };
 
-  // Drop a stale "created" confirmation when the displayed month changes.
+  // Drop a stale "created" / cell confirmation when the displayed month changes.
   useEffect(() => {
     setCreatedProjectName(null);
+    setCellNotice(null);
   }, [month]);
 
   if (authLoading) {
@@ -139,6 +132,11 @@ export default function ProjectAssignmentsMonthly() {
             (口頭受注・契約(稼働中)) にすると当月のマトリクスに表示されます。
           </div>
         )}
+        {cellNotice && (
+          <div className="rounded-md bg-green-50 border border-green-200 px-4 py-2 text-sm text-green-800">
+            {cellNotice}
+          </div>
+        )}
         {combinedError && (
           <div className="rounded-md bg-red-50 p-4 text-sm text-red-800">{combinedError}</div>
         )}
@@ -151,7 +149,8 @@ export default function ProjectAssignmentsMonthly() {
             members={members}
             hideUnassigned={hideUnassigned}
             editableMonth={editableMonth}
-            onCellClick={handleCellClick}
+            onCellCommit={handleCellCommit}
+            isSaving={mutations.isSaving}
           />
         )}
       </div>
@@ -160,23 +159,6 @@ export default function ProjectAssignmentsMonthly() {
         isSaving={mutations.isSaving}
         onClose={() => setCreateOpen(false)}
         onSubmit={handleCreateProject}
-      />
-      <EditAssignmentModal
-        open={editTarget !== null}
-        assignment={editTarget}
-        project={editProject}
-        isSaving={mutations.isSaving}
-        onClose={() => setEditTarget(null)}
-        onSave={mutations.updateAssignment}
-        onDelete={mutations.deleteAssignment}
-      />
-      <AddAssignmentModal
-        target={addTarget}
-        isSaving={mutations.isSaving}
-        error={mutationError}
-        onClose={() => setAddTarget(null)}
-        onAddMonth={mutations.addAssignment}
-        onAddParticipant={mutations.addParticipant}
       />
     </Layout>
   );

@@ -63,7 +63,7 @@ export function EditAssignmentModal(props: EditAssignmentModalProps) {
 
   return (
     <ModalShell title="割当を編集" onClose={onClose}>
-      <ReadOnlyHeader projectName={assignment.project_name} project={project} month={month} />
+      <ReadOnlyHeader assignment={assignment} project={project} month={month} />
       <EditRow assignment={assignment}>
         <PercentageField
           value={form.percentage}
@@ -71,12 +71,7 @@ export function EditAssignmentModal(props: EditAssignmentModalProps) {
           disabled={isSaving}
         />
       </EditRow>
-      <ParticipantsSection
-        month={month}
-        rows={participantRows}
-        badgeLabel="編集中"
-        {...sectionState}
-      />
+      <ParticipantsSection month={month} rows={participantRows} {...sectionState} />
       <UserMonthAssignments
         badgeLabel="編集中"
         month={month}
@@ -104,13 +99,12 @@ function useEditForm(open: boolean, assignment: ProjectMonthlyAssignment | null)
   return { percentage, setPercentage };
 }
 
-/** Customer, project, project period and month of the cell the modal acts on. */
-export function ReadOnlyHeader({
-  projectName,
+function ReadOnlyHeader({
+  assignment,
   project,
   month,
 }: {
-  projectName: string;
+  assignment: ProjectMonthlyAssignment;
   project?: KippoProject | null;
   month: string;
 }) {
@@ -125,7 +119,7 @@ export function ReadOnlyHeader({
         </>
       )}
       <dt className="font-medium">プロジェクト</dt>
-      <dd className="font-medium text-gray-900">{projectName}</dd>
+      <dd className="font-medium text-gray-900">{assignment.project_name}</dd>
       <dt className="font-medium">期間</dt>
       <dd>
         {start} 〜 {end} <span className="text-gray-500">（開始日 〜 目標終了日）</span>
@@ -159,14 +153,11 @@ function EditRow({
 
 const formatPercentage = (value: number | null) => (value === null ? "—" : `${value}%`);
 
-/** The project's participants with their default and the month's percentage; the target user's
- * row carries the unsaved percentage and `badgeLabel`. */
-export function ParticipantsSection({
+function ParticipantsSection({
   month,
   rows,
-  badgeLabel,
   ...state
-}: SectionState & { month: string; rows: ParticipantMonthRow[]; badgeLabel: string }) {
+}: SectionState & { month: string; rows: ParticipantMonthRow[] }) {
   return (
     <section className="mb-5" aria-label="プロジェクト参加者">
       <div className="mb-2 flex items-baseline justify-between">
@@ -191,7 +182,7 @@ export function ParticipantsSection({
                 <tr key={row.userId} className={highlightRowClass(row.isEditing)}>
                   <td className={`${TD} whitespace-nowrap text-gray-900`}>
                     {row.name}
-                    {row.isEditing && <RowBadge label={badgeLabel} />}
+                    {row.isEditing && <RowBadge label="編集中" />}
                   </td>
                   <td className={`${TD} text-gray-600`}>{row.role || "(指定なし)"}</td>
                   <td className={`${TD} text-right text-gray-500`}>

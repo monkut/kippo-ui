@@ -6,22 +6,29 @@ import type {
   RoleEnum,
 } from "~/lib/api/generated/models";
 import { useMonthAssignmentRows } from "~/hooks/useMonthAssignmentRows";
-import { formatMonth } from "~/lib/dates";
+import { firstOfMonth, formatMonth, remainingPeriod } from "~/lib/dates";
 import {
   ErrorBanner,
   ModalActions,
   ModalShell,
   orderMembersForPicker,
   PercentageField,
-  RoleField,
   UserSearchField,
   useOrgMembers,
 } from "./assignment-form";
-import { DEFAULT_PARTICIPANT_PERCENTAGE } from "./constants";
 import { buildUserRows } from "./edit-context";
-import { participantPeriod } from "./participant-period";
 import { memberDisplayName } from "./utils";
 import { UserMonthAssignments } from "./UserMonthAssignments";
+
+const DEFAULT_PERCENTAGE = 50;
+
+const ROLE_OPTIONS: ReadonlyArray<{ value: RoleEnum | ""; label: string }> = [
+  { value: "", label: "(指定なし)" },
+  // Raw values, as the admin shows them (the backend defines no display labels).
+  { value: "developer", label: "developer" },
+  { value: "project_manager", label: "project_manager" },
+  { value: "tester", label: "tester" },
+];
 
 type AddParticipantModalProps = {
   open: boolean;
@@ -51,18 +58,22 @@ export function AddParticipantModal({
     [members, effortUsernames],
   );
   const [userId, setUserId] = useState("");
-  const [percentage, setPercentage] = useState(DEFAULT_PARTICIPANT_PERCENTAGE);
+  const [percentage, setPercentage] = useState(DEFAULT_PERCENTAGE);
   const [role, setRole] = useState<RoleEnum | "">("");
   const [result, setResult] = useState<ProjectParticipantResponse | null>(null);
 
   useEffect(() => {
     if (!open) return;
     setUserId("");
-    setPercentage(DEFAULT_PARTICIPANT_PERCENTAGE);
+    setPercentage(DEFAULT_PERCENTAGE);
     setRole("");
     setResult(null);
   }, [open]);
-  const remaining = participantPeriod(project);
+  const remaining = remainingPeriod(
+    project.start_date,
+    project.target_date,
+    firstOfMonth(new Date()),
+  );
   // The selected user's assignments are shown for the first month the participant is added to.
   const firstMonth = open ? (remaining?.from ?? null) : null;
   const monthRows = useMonthAssignmentRows(firstMonth);
@@ -181,7 +192,7 @@ function SelectedUserMonth({
   );
 }
 
-export function ParticipantResult({ result }: { result: ProjectParticipantResponse }) {
+function ParticipantResult({ result }: { result: ProjectParticipantResponse }) {
   const createdMonths = result.created.map((a) => formatMonth(a.month ?? "")).sort();
   const skippedMonths = result.skipped_months.map(formatMonth);
   return (
@@ -196,6 +207,40 @@ export function ParticipantResult({ result }: { result: ProjectParticipantRespon
           ({skippedMonths.join(", ")})
         </p>
       )}
+    </div>
+  );
+}
+
+function RoleField({
+  value,
+  onChange,
+  disabled,
+}: {
+  value: RoleEnum | "";
+  onChange: (v: RoleEnum | "") => void;
+  disabled: boolean;
+}) {
+  return (
+    <div>
+      <label
+        htmlFor="add-participant-role"
+        className="block text-sm font-medium text-gray-700 mb-1"
+      >
+        ロール
+      </label>
+      <select
+        id="add-participant-role"
+        value={value}
+        onChange={(e) => onChange(e.target.value as RoleEnum | "")}
+        disabled={disabled}
+        className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 disabled:bg-gray-100"
+      >
+        {ROLE_OPTIONS.map((option) => (
+          <option key={option.value} value={option.value}>
+            {option.label}
+          </option>
+        ))}
+      </select>
     </div>
   );
 }
