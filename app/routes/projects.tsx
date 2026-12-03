@@ -3,15 +3,16 @@ import { Link } from "react-router";
 import { useApiQuery } from "~/hooks/useApiQuery";
 import { useAuthGate } from "~/hooks/useAuthGate";
 import { Layout } from "~/components/layout";
-import { projectsList } from "~/lib/api/generated/projects/projects";
+import { fetchAllProjects } from "~/lib/api/pagination";
 import type { KippoProject } from "~/lib/api/generated/models";
-import { readList } from "~/lib/api/read-list";
 import { formatJpy } from "~/lib/currency";
 import { formatDisplayDate } from "~/lib/dates";
 import { useHiddenProjectCategories } from "~/hooks/useHiddenProjectCategories";
 import { PageError, PageLoading } from "~/components/page-state";
 
 const UNCATEGORIZED_LABEL = "未分類";
+// The API caps page_size at 200 (kippo: commons.pagination.CustomPageNumberPagination).
+const MAX_PAGE_SIZE = 200;
 const NO_PROJECTS: KippoProject[] = [];
 
 // Billing-type key -> Japanese label (請求方法; kippo#39 / T15). Mirrors VALID_BILLING_TYPES.
@@ -41,8 +42,9 @@ export function meta() {
 
 export default function Projects() {
   const { user, authLoading } = useAuthGate();
+  // Every page: the API returns 50 rows by default, and there are more active projects than that (kippo#92).
   const projectsQuery = useApiQuery(
-    async () => readList<KippoProject>((await projectsList({ is_active: true })).data),
+    () => fetchAllProjects({ is_active: true, page_size: MAX_PAGE_SIZE }),
     [user?.username],
     { enabled: !!user },
   );
