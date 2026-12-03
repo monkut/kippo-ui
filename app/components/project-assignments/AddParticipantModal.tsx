@@ -6,7 +6,7 @@ import type {
   RoleEnum,
 } from "~/lib/api/generated/models";
 import { useMonthAssignmentRows } from "~/hooks/useMonthAssignmentRows";
-import { firstOfMonth, formatMonth, remainingPeriod } from "~/lib/dates";
+import { formatMonth } from "~/lib/dates";
 import {
   ErrorBanner,
   ModalActions,
@@ -17,6 +17,7 @@ import {
   useOrgMembers,
 } from "./assignment-form";
 import { buildUserRows } from "./edit-context";
+import { participantPeriod } from "./participant-period";
 import { memberDisplayName } from "./utils";
 import { UserMonthAssignments } from "./UserMonthAssignments";
 
@@ -69,11 +70,7 @@ export function AddParticipantModal({
     setRole("");
     setResult(null);
   }, [open]);
-  const remaining = remainingPeriod(
-    project.start_date,
-    project.target_date,
-    firstOfMonth(new Date()),
-  );
+  const remaining = participantPeriod(project);
   // The selected user's assignments are shown for the first month the participant is added to.
   const firstMonth = open ? (remaining?.from ?? null) : null;
   const monthRows = useMonthAssignmentRows(firstMonth);

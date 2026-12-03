@@ -49,16 +49,14 @@ export function formatPersonDays(value: number): string {
   return Number.isInteger(rounded) ? `${rounded}` : rounded.toFixed(1);
 }
 
-/** Compose the multi-line tooltip shown on the 月合計 (人日) row cell when the
- * project has effort spent data — gives the reader the three numbers behind
- * the headline display in one place:
+/** The staff-days breakdown lines of the 月合計 (%) tooltip (`formatRowTotalTooltip`) when the
+ * project has effort spent data:
  *
  *   Monthly Staff Days: 1.1
  *   Total Project Staff Days: 14
  *   Spent Project Staff Days: 10
  *
- * Returns null when no effort spent data is available (caller falls back to
- * the legacy `% 合計: NN%` tooltip).
+ * Returns null when no effort spent data is available (the tooltip omits the lines).
  */
 export function formatRowMonthlyTotalTooltip(
   rowEffortDays: number,
@@ -89,7 +87,7 @@ export function getProjectEffortSpentDays(project: KippoProject): number | null 
   return (stats.current_effort_hours * allocatedDays) / allocatedHours;
 }
 
-/** Render the 月合計 (人日) cell text for one project row.
+/** The 予算比 line of the 月合計 (%) tooltip (`formatRowTotalTooltip`) for one project row.
  *
  * - When `allocated_staff_days > 0` and `effortSpentDays > 0` and there are
  *   remaining days: "<monthly>/(<allocated> - <spent>) <pct>%"
@@ -98,8 +96,8 @@ export function getProjectEffortSpentDays(project: KippoProject): number | null 
  *     "<monthly>/<allocated> <pct>%" (e.g. "64.3/100 64%")
  * - Otherwise: "<monthly>人日"        (e.g. "64.3人日")
  *
- * Callers should render "—" themselves when `rowEffortDays` is null (no
- * contributing cells with known availability) — this helper assumes a number.
+ * Callers handle a null `rowEffortDays` (no contributing cells with known
+ * availability) themselves — this helper assumes a number.
  */
 export function formatRowMonthlyTotal(
   rowEffortDays: number,

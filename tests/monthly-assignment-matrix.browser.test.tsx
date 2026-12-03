@@ -175,7 +175,7 @@ describe("MonthlyAssignmentMatrix — #21 F5: hideUnassigned filter", () => {
   });
 });
 
-describe("MonthlyAssignmentMatrix — 月合計 (人日) breakdown tooltip on the value", () => {
+describe("MonthlyAssignmentMatrix — 月合計 (%) breakdown tooltip on the value", () => {
   let container: HTMLDivElement;
   let root: ReturnType<typeof createRoot>;
 
