@@ -21,6 +21,7 @@ import type {
   PaginatedKippoProjectContractList,
   PaginatedKippoProjectList,
   PaginatedKippoProjectStatusCommentList,
+  PaginatedKippoProjectSummaryList,
   PaginatedProjectParticipantList,
   PaginatedProjectWeeklyEffortList,
   PatchedKippoProjectBillingEntryRequest,
@@ -39,6 +40,7 @@ import type {
   ProjectsListParams,
   ProjectsParticipantsListParams,
   ProjectsStatusCommentsListParams,
+  ProjectsSummaryListParams,
   ProjectsWeeklyeffortListParams,
   _ErrorDetail
 } from '../models';
@@ -58,6 +60,9 @@ import { customFetch } from '../../custom-fetch';
 - phase: Include only the given phase key(s); repeatable, e.g. ?phase=verbal-order&phase=under-contract
 - category: Include only the given category key (exact match)
 - exclude_category: Exclude the given category key (exact match), e.g. drop non-project rows
+- open_on_or_after: YYYY-MM-DD; not closed, or closed on/after the date (JST)
+
+**summary/:** the same filters and scoping with a slim serializer (KippoProjectSummarySerializer) for pickers.
 
 **Permissions:**
 - Read (GET): Authenticated users (organization-scoped for regular users)
@@ -117,6 +122,9 @@ export const projectsList = async (params?: ProjectsListParams, options?: Reques
 - phase: Include only the given phase key(s); repeatable, e.g. ?phase=verbal-order&phase=under-contract
 - category: Include only the given category key (exact match)
 - exclude_category: Exclude the given category key (exact match), e.g. drop non-project rows
+- open_on_or_after: YYYY-MM-DD; not closed, or closed on/after the date (JST)
+
+**summary/:** the same filters and scoping with a slim serializer (KippoProjectSummarySerializer) for pickers.
 
 **Permissions:**
 - Read (GET): Authenticated users (organization-scoped for regular users)
@@ -170,6 +178,9 @@ export const projectsCreate = async (kippoProjectRequest: KippoProjectRequest, o
 - phase: Include only the given phase key(s); repeatable, e.g. ?phase=verbal-order&phase=under-contract
 - category: Include only the given category key (exact match)
 - exclude_category: Exclude the given category key (exact match), e.g. drop non-project rows
+- open_on_or_after: YYYY-MM-DD; not closed, or closed on/after the date (JST)
+
+**summary/:** the same filters and scoping with a slim serializer (KippoProjectSummarySerializer) for pickers.
 
 **Permissions:**
 - Read (GET): Authenticated users (organization-scoped for regular users)
@@ -222,6 +233,9 @@ export const projectsRetrieve = async (id: string, options?: RequestInit): Promi
 - phase: Include only the given phase key(s); repeatable, e.g. ?phase=verbal-order&phase=under-contract
 - category: Include only the given category key (exact match)
 - exclude_category: Exclude the given category key (exact match), e.g. drop non-project rows
+- open_on_or_after: YYYY-MM-DD; not closed, or closed on/after the date (JST)
+
+**summary/:** the same filters and scoping with a slim serializer (KippoProjectSummarySerializer) for pickers.
 
 **Permissions:**
 - Read (GET): Authenticated users (organization-scoped for regular users)
@@ -276,6 +290,9 @@ export const projectsUpdate = async (id: string,
 - phase: Include only the given phase key(s); repeatable, e.g. ?phase=verbal-order&phase=under-contract
 - category: Include only the given category key (exact match)
 - exclude_category: Exclude the given category key (exact match), e.g. drop non-project rows
+- open_on_or_after: YYYY-MM-DD; not closed, or closed on/after the date (JST)
+
+**summary/:** the same filters and scoping with a slim serializer (KippoProjectSummarySerializer) for pickers.
 
 **Permissions:**
 - Read (GET): Authenticated users (organization-scoped for regular users)
@@ -330,6 +347,9 @@ export const projectsPartialUpdate = async (id: string,
 - phase: Include only the given phase key(s); repeatable, e.g. ?phase=verbal-order&phase=under-contract
 - category: Include only the given category key (exact match)
 - exclude_category: Exclude the given category key (exact match), e.g. drop non-project rows
+- open_on_or_after: YYYY-MM-DD; not closed, or closed on/after the date (JST)
+
+**summary/:** the same filters and scoping with a slim serializer (KippoProjectSummarySerializer) for pickers.
 
 **Permissions:**
 - Read (GET): Authenticated users (organization-scoped for regular users)
@@ -1506,6 +1526,48 @@ export const projectsStatusCommentsRetrieve = async (projectPk: string,
     id: number, options?: RequestInit): Promise<projectsStatusCommentsRetrieveResponse> => {
 
   return customFetch<projectsStatusCommentsRetrieveResponse>(getProjectsStatusCommentsRetrieveUrl(projectPk,id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+/**
+ * Slim, paginated project list for pickers (kippo-ui weekly effort), kippo#89.
+ */
+export type projectsSummaryListResponse200 = {
+  data: PaginatedKippoProjectSummaryList
+  status: 200
+}
+
+export type projectsSummaryListResponseSuccess = (projectsSummaryListResponse200) & {
+  headers: Headers;
+};
+;
+
+export type projectsSummaryListResponse = (projectsSummaryListResponseSuccess)
+
+export const getProjectsSummaryListUrl = (params?: ProjectsSummaryListParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : value.toString())
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/projects/summary/?${stringifiedParams}` : `/api/projects/summary/`
+}
+
+export const projectsSummaryList = async (params?: ProjectsSummaryListParams, options?: RequestInit): Promise<projectsSummaryListResponse> => {
+
+  return customFetch<projectsSummaryListResponse>(getProjectsSummaryListUrl(params),
   {
     ...options,
     method: 'GET'

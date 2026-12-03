@@ -7,10 +7,12 @@
  */
 import type {
   MonthlyCostsListParams,
+  MonthlyCostsSummaryListParams,
   PaginatedProjectMonthlyCostList,
   PatchedProjectMonthlyCostRequest,
   ProjectMonthlyCost,
-  ProjectMonthlyCostRequest
+  ProjectMonthlyCostRequest,
+  ProjectMonthlyCostSummary
 } from '../models';
 
 import { customFetch } from '../../custom-fetch';
@@ -333,6 +335,48 @@ export const monthlyCostsDestroy = async (id: number, options?: RequestInit): Pr
   {
     ...options,
     method: 'DELETE'
+
+
+  }
+);}
+
+
+/**
+ * Cost per project month and currency, summed over services. Not paginated. Rows without a month are left out. Same filters and organization scoping as the list.
+ */
+export type monthlyCostsSummaryListResponse200 = {
+  data: ProjectMonthlyCostSummary[]
+  status: 200
+}
+
+export type monthlyCostsSummaryListResponseSuccess = (monthlyCostsSummaryListResponse200) & {
+  headers: Headers;
+};
+;
+
+export type monthlyCostsSummaryListResponse = (monthlyCostsSummaryListResponseSuccess)
+
+export const getMonthlyCostsSummaryListUrl = (params?: MonthlyCostsSummaryListParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : value.toString())
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/monthly-costs/summary/?${stringifiedParams}` : `/api/monthly-costs/summary/`
+}
+
+export const monthlyCostsSummaryList = async (params?: MonthlyCostsSummaryListParams, options?: RequestInit): Promise<monthlyCostsSummaryListResponse> => {
+
+  return customFetch<monthlyCostsSummaryListResponse>(getMonthlyCostsSummaryListUrl(params),
+  {
+    ...options,
+    method: 'GET'
 
 
   }
