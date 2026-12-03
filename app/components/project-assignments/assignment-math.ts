@@ -49,7 +49,7 @@ export function formatPersonDays(value: number): string {
   return Number.isInteger(rounded) ? `${rounded}` : rounded.toFixed(1);
 }
 
-/** The staff-days breakdown lines of the 月合計 (%) tooltip (`formatRowTotalTooltip`) when the
+/** The staff-days breakdown lines of the 合計 (%) tooltip (`formatRowTotalTooltip`) when the
  * project has effort spent data:
  *
  *   Monthly Staff Days: 1.1
@@ -87,7 +87,7 @@ export function getProjectEffortSpentDays(project: KippoProject): number | null 
   return (stats.current_effort_hours * allocatedDays) / allocatedHours;
 }
 
-/** The 予算比 line of the 月合計 (%) tooltip (`formatRowTotalTooltip`) for one project row.
+/** The 予算比 line of the 合計 (%) tooltip (`formatRowTotalTooltip`) for one project row.
  *
  * - When `allocated_staff_days > 0` and `effortSpentDays > 0` and there are
  *   remaining days: "<monthly>/(<allocated> - <spent>) <pct>%"
@@ -118,7 +118,7 @@ export function formatRowMonthlyTotal(
   return `${formatPersonDays(rowEffortDays)}人日`;
 }
 
-/** Tooltip of the 月合計 (%) cell (kiconiaworks/kippo#86): the person-days behind the % sum and,
+/** Tooltip of the 合計 (%) cell (kiconiaworks/kippo#86): the person-days behind the % sum and,
  * when the project has a 割当人日 budget, the month's share of it. */
 export function formatRowTotalTooltip(
   rowEffortDays: number | null,

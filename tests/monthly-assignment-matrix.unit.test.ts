@@ -14,6 +14,7 @@ import {
   type MonthlyMatrixRow,
   percentageToPersonDays,
   sortMatrixRows,
+  truncateText,
   unassignedMemberNames,
 } from "~/components/project-assignments/utils";
 import type {
@@ -531,14 +532,6 @@ describe("sortMatrixRows", () => {
     );
   });
 
-  test("sort by id asc", () => {
-    expect(sortMatrixRows(sample, { key: "id", dir: "asc" }).map((r) => r.project.id)).toEqual([
-      "a",
-      "b",
-      "c",
-    ]);
-  });
-
   test("sort by customer_name asc — null customer sorts last", () => {
     const withCustomer: MonthlyMatrixRow[] = [
       {
@@ -865,7 +858,7 @@ describe("applyCellDraft / formatRowTotalTooltip (kiconiaworks/kippo#86)", () =>
     expect(m.userTotals.get("u-9")).toBe(6);
   });
 
-  test("the 月合計 (%) tooltip carries the person-days and, with a budget, the budget share", () => {
+  test("the 合計 (%) tooltip carries the person-days and, with a budget, the budget share", () => {
     expect(formatRowTotalTooltip(4.65, null, null)).toBe(
       "人日: 4.7人日 (Σ 割当% × 当月稼働可能日数)",
     );
@@ -873,5 +866,19 @@ describe("applyCellDraft / formatRowTotalTooltip (kiconiaworks/kippo#86)", () =>
     expect(withBudget).toContain("予算比: 4/(20 - 10) 40%");
     expect(withBudget).toContain("Total Project Staff Days: 20");
     expect(formatRowTotalTooltip(null, 20, 10)).toContain("当月稼働可能日数が不明");
+  });
+});
+
+describe("truncateText", () => {
+  test("text within the limit is unchanged", () => {
+    expect(truncateText("a".repeat(25), 25)).toBe("a".repeat(25));
+  });
+
+  test("longer text is cut to the limit and ends with ...", () => {
+    expect(truncateText("a".repeat(26), 25)).toBe(`${"a".repeat(25)}...`);
+  });
+
+  test("counts Japanese characters one each", () => {
+    expect(truncateText("社内プロジェクト名", 4)).toBe("社内プロ...");
   });
 });

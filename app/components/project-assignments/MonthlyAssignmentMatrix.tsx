@@ -17,15 +17,17 @@ import {
   type MonthlyAssignmentMatrixProps,
   type MonthlyMatrixRow,
   type MonthlyMatrixUser,
+  PROJECT_NAME_MAX_LENGTH,
   type SortConfig,
   type SortKey,
   sortMatrixRows,
+  truncateText,
 } from "./utils";
 
 export type { MatrixCellCommitArgs } from "./utils";
 
-// プロジェクトID, 顧客, プロジェクト名, 開始日, 終了日, 月合計
-const FIXED_HEADER_COL_COUNT = 6;
+// 顧客, プロジェクト名, 開始日, 終了日, 合計
+const FIXED_HEADER_COL_COUNT = 5;
 const urlPrefix = import.meta.env.VITE_URL_PREFIX || "";
 
 /** Per-user column: wide enough for a "100%" chip, with a rule on the first
@@ -249,13 +251,6 @@ function HeaderRow({
   return (
     <tr className="border-b border-gray-200 text-left text-xs uppercase tracking-wider text-gray-500 align-bottom">
       <SortableHeader
-        label="プロジェクトID"
-        sortKey="id"
-        sortConfig={sortConfig}
-        onSort={onSort}
-        className="py-2 pr-4 min-w-[7rem]"
-      />
-      <SortableHeader
         label="顧客"
         sortKey="customer_name"
         sortConfig={sortConfig}
@@ -285,11 +280,11 @@ function HeaderRow({
         className="py-2 px-3 min-w-[6rem]"
       />
       <SortableHeader
-        label="月合計 (%)"
+        label="合計 (%)"
         sortKey="rowTotal"
         sortConfig={sortConfig}
         onSort={onSort}
-        className="py-2 px-3 min-w-[5rem] text-right whitespace-nowrap"
+        className="py-2 px-3 min-w-[5rem] text-center whitespace-nowrap"
         titleHint="表示月の割当 (%) の合計。セルにカーソルを合わせると人日 (Σ 割当% × 当月稼働可能日数) と予算比を表示します。"
       />
       {users.map((user, index) => (
@@ -375,20 +370,14 @@ function ProjectRow({
   );
   return (
     <tr className="border-b border-gray-100 last:border-0 align-top hover:bg-gray-50">
-      <td className="py-2 pr-4">
-        <CopyableProjectId projectId={row.project.id} />
-      </td>
-      <td className="py-2 pr-4 whitespace-nowrap text-gray-700">
-        {row.project.customer_name ?? "—"}
+      <td className="py-2 pr-4 whitespace-nowrap">
+        <CopyProjectIdCustomer
+          projectId={row.project.id}
+          customerName={row.project.customer_name}
+        />
       </td>
       <td className="py-2 pr-4 whitespace-nowrap">
-        <Link
-          to={`/projects/${row.project.id}/assignments`}
-          title="クリックして参加者・割当を確認"
-          className="text-sm font-medium text-indigo-600 hover:text-indigo-500"
-        >
-          {row.project.name}
-        </Link>
+        <ProjectNameLink projectId={row.project.id} name={row.project.name} />
         <a
           href={`${urlPrefix}/admin/projects/activekippoproject/${row.project.id}/change/`}
           title="管理画面で編集"
@@ -399,7 +388,7 @@ function ProjectRow({
       </td>
       <td className="py-2 px-3 text-gray-600 tabular-nums">{row.project.start_date ?? "—"}</td>
       <td className="py-2 px-3 text-gray-600 tabular-nums">{row.project.target_date ?? "—"}</td>
-      <td className="py-2 px-3 text-right font-medium text-gray-700 whitespace-nowrap tabular-nums">
+      <td className="py-2 px-3 text-center font-medium text-gray-700 whitespace-nowrap tabular-nums">
         {row.cells.size > 0 ? (
           <a
             href={`${urlPrefix}/projects/project/${row.project.id}/status/`}
@@ -428,9 +417,15 @@ function ProjectRow({
   );
 }
 
-function CopyableProjectId({ projectId }: { projectId: string }) {
+/** The 顧客 value: hovering shows the project ID, clicking copies it. */
+function CopyProjectIdCustomer({
+  projectId,
+  customerName,
+}: {
+  projectId: string;
+  customerName: string | null | undefined;
+}) {
   const [copied, setCopied] = useState(false);
-  const idPrefix = projectId.slice(0, 8);
 
   const handleCopy = async () => {
     try {
@@ -438,7 +433,7 @@ function CopyableProjectId({ projectId }: { projectId: string }) {
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1500);
     } catch {
-      // Clipboard API unavailable — silently no-op; full ID still visible via title.
+      // Clipboard API unavailable — silently no-op; the ID is still shown in the title.
     }
   };
 
@@ -446,11 +441,32 @@ function CopyableProjectId({ projectId }: { projectId: string }) {
     <button
       type="button"
       onClick={handleCopy}
-      title={copied ? "コピーしました" : `${projectId} (クリックでコピー)`}
-      className="text-xs font-mono text-gray-500 hover:text-indigo-600 cursor-pointer"
+      title={
+        copied
+          ? "プロジェクトIDをコピーしました"
+          : `プロジェクトID: ${projectId}\n(クリックでコピー)`
+      }
+      className="text-left text-gray-700 hover:text-indigo-600 cursor-pointer"
     >
-      {copied ? "✓ コピー済" : `${idPrefix}…`}
+      {customerName || "（顧客なし）"}
+      {copied && <span className="ml-1 text-xs text-green-600">✓</span>}
     </button>
+  );
+}
+
+const PROJECT_NAME_HINT = "クリックして参加者・割当を確認";
+
+/** Project name cut to PROJECT_NAME_MAX_LENGTH characters; the title carries the full name when cut. */
+function ProjectNameLink({ projectId, name }: { projectId: string; name: string }) {
+  const shortName = truncateText(name, PROJECT_NAME_MAX_LENGTH);
+  return (
+    <Link
+      to={`/projects/${projectId}/assignments`}
+      title={shortName === name ? PROJECT_NAME_HINT : `${name}\n${PROJECT_NAME_HINT}`}
+      className="text-sm font-medium text-indigo-600 hover:text-indigo-500"
+    >
+      {shortName}
+    </Link>
   );
 }
 

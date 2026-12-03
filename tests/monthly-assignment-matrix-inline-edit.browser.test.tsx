@@ -14,7 +14,7 @@ import type {
 
 // kiconiaworks/kippo#86: a click turns a matrix cell into a % input. Enter / blur commits through
 // `onCellCommit` (the route decides update / delete / add), Escape cancels; the ユーザー月合計 and
-// 月合計 (%) totals follow the unsaved value. Past months render <span>s, no input.
+// 合計 (%) totals follow the unsaved value. Past months render <span>s, no input.
 
 function makeProject(over: Partial<KippoProject> = {}): KippoProject {
   return {

@@ -104,7 +104,7 @@ export type MonthlyMatrixUser = {
 export type MonthlyMatrixRow = {
   project: KippoProject;
   cells: Map<string, CellState>; // user_id → cell
-  rowTotal: number; // Σ percentages across users — the 月合計 (%) column (kiconiaworks/kippo#86)
+  rowTotal: number; // Σ percentages across users — the 合計 (%) column (kiconiaworks/kippo#86)
   /** Σ (cell.percentage / 100 × user.available_work_days) — month-scaled effort in person-days.
    * Null when no contributing cell has a known available_work_days. */
   rowEffortDays: number | null;
@@ -149,7 +149,7 @@ export type MatrixCellCommitArgs = {
 };
 
 /** The cell being edited inline and its unsaved %, overlaid on the month's rows so the
- * ユーザー月合計 and 月合計 (%) totals follow the input. */
+ * ユーザー月合計 and 合計 (%) totals follow the input. */
 export type CellDraft = {
   projectId: string;
   userId: string;
@@ -179,8 +179,17 @@ export function applyCellDraft(
   return [...rest, overlay];
 }
 
+/** Longest project name shown in the matrix before it is cut. */
+export const PROJECT_NAME_MAX_LENGTH = 25;
+
+/** `text` cut to `max` characters (code points) followed by "...", or unchanged when it fits. */
+export function truncateText(text: string, max: number): string {
+  const chars = Array.from(text);
+  return chars.length > max ? `${chars.slice(0, max).join("")}...` : text;
+}
+
 /** User-selectable sort keys for the monthly assignment matrix column headers. */
-export type SortKey = "id" | "customer_name" | "name" | "start_date" | "target_date" | "rowTotal";
+export type SortKey = "customer_name" | "name" | "start_date" | "target_date" | "rowTotal";
 
 export type SortConfig = { key: SortKey; dir: "asc" | "desc" };
 
