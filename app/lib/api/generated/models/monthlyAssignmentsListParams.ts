@@ -35,4 +35,8 @@ project?: string;
  * Filter by user ID
  */
 user?: number;
+/**
+ * Filter by username (exact match), e.g. the signed-in user's rows only.
+ */
+user_username?: string;
 };

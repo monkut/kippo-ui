@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { monthlyAssignmentsList } from "~/lib/api/generated/monthly-assignments/monthly-assignments";
 import { projectsWeeklyeffortList } from "~/lib/api/generated/projects/projects";
 import type { ProjectMonthlyAssignment, ProjectWeeklyEffort } from "~/lib/api/generated/models";
+import { fetchAllMonthlyAssignments } from "~/lib/api/pagination";
 import { readList } from "~/lib/api/read-list";
 import { getMonthStart, monthDateRange } from "~/components/weekly-effort/utils";
+
+// The API caps page_size at 200 (kippo: commons.pagination.CustomPageNumberPagination).
+const MAX_PAGE_SIZE = 200;
 
 export type UseMonthlyEffortReturn = {
   monthlyAssignments: ProjectMonthlyAssignment[];
@@ -42,8 +45,13 @@ export function useMonthlyEffort(
     const monthStart = getMonthStart(weekStartDate);
     const { dayGte, dayLte } = monthDateRange(weekStartDate);
     try {
-      const [assignmentsRes, monthEffortRes] = await Promise.all([
-        monthlyAssignmentsList({ month: monthStart }),
+      const [assignments, monthEffortRes] = await Promise.all([
+        // The user's own rows, every page: page 1 of all users' rows could miss them (kippo#90).
+        fetchAllMonthlyAssignments({
+          month: monthStart,
+          user_username: user,
+          page_size: MAX_PAGE_SIZE,
+        }),
         projectsWeeklyeffortList({
           user_username: user,
           week_start_gte: dayGte,
@@ -53,10 +61,7 @@ export function useMonthlyEffort(
       // A newer request superseded this one (e.g. fast month navigation) — drop the
       // stale result so it cannot clobber the current month's data.
       if (requestId !== monthlyRequestSeqRef.current) return;
-      const userAssignments = readList<ProjectMonthlyAssignment>(assignmentsRes.data)
-        .filter((a) => a.user_username === user)
-        .sort((a, b) => b.percentage - a.percentage);
-      setMonthlyAssignments(userAssignments);
+      setMonthlyAssignments([...assignments].sort((a, b) => b.percentage - a.percentage));
       setMonthUserEntries(readList<ProjectWeeklyEffort>(monthEffortRes.data));
       lastFetchedAssignmentMonthRef.current = weekStartDate.substring(0, 7);
     } catch {

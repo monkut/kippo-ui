@@ -24,6 +24,10 @@ exclude_category?: string;
  */
 is_active?: boolean;
 /**
+ * YYYY-MM-DD. Only projects open on or after this date: not closed, or closed on/after it (JST). E.g. a week's start date gives every project that was open during that week.
+ */
+open_on_or_after?: string;
+/**
  * A page number within the paginated result set.
  */
 page?: number;

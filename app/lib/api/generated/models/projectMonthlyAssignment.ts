@@ -17,6 +17,10 @@ export interface ProjectMonthlyAssignment {
   readonly id: number;
   project: string;
   readonly project_name: string;
+  /** @nullable */
+  readonly project_customer_name: string | null;
+  readonly project_phase_display: string;
+  readonly project_confidence: number;
   user: string;
   readonly user_username: string;
   readonly user_display_name: string;

@@ -938,6 +938,7 @@ paths:
         **Filtering:**
         - project: Filter by project UUID
         - user: Filter by user ID
+        - user_username: Filter by username (exact match)
         - month: Filter by exact month (YYYY-MM-DD format, day should be 01). Defaults to the
           current month (JST) when none of month/month_gte/month_lte is supplied.
         - month_gte: Filter by month >= date (YYYY-MM-DD format)
@@ -990,6 +991,12 @@ paths:
         schema:
           type: integer
         description: Filter by user ID
+      - in: query
+        name: user_username
+        schema:
+          type: string
+        description: Filter by username (exact match), e.g. the signed-in user's rows
+          only.
       tags:
       - monthly-assignments
       security:
@@ -1016,6 +1023,7 @@ paths:
         **Filtering:**
         - project: Filter by project UUID
         - user: Filter by user ID
+        - user_username: Filter by username (exact match)
         - month: Filter by exact month (YYYY-MM-DD format, day should be 01). Defaults to the
           current month (JST) when none of month/month_gte/month_lte is supplied.
         - month_gte: Filter by month >= date (YYYY-MM-DD format)
@@ -1068,6 +1076,7 @@ paths:
         **Filtering:**
         - project: Filter by project UUID
         - user: Filter by user ID
+        - user_username: Filter by username (exact match)
         - month: Filter by exact month (YYYY-MM-DD format, day should be 01). Defaults to the
           current month (JST) when none of month/month_gte/month_lte is supplied.
         - month_gte: Filter by month >= date (YYYY-MM-DD format)
@@ -1114,6 +1123,7 @@ paths:
         **Filtering:**
         - project: Filter by project UUID
         - user: Filter by user ID
+        - user_username: Filter by username (exact match)
         - month: Filter by exact month (YYYY-MM-DD format, day should be 01). Defaults to the
           current month (JST) when none of month/month_gte/month_lte is supplied.
         - month_gte: Filter by month >= date (YYYY-MM-DD format)
@@ -1172,6 +1182,7 @@ paths:
         **Filtering:**
         - project: Filter by project UUID
         - user: Filter by user ID
+        - user_username: Filter by username (exact match)
         - month: Filter by exact month (YYYY-MM-DD format, day should be 01). Defaults to the
           current month (JST) when none of month/month_gte/month_lte is supplied.
         - month_gte: Filter by month >= date (YYYY-MM-DD format)
@@ -1229,6 +1240,7 @@ paths:
         **Filtering:**
         - project: Filter by project UUID
         - user: Filter by user ID
+        - user_username: Filter by username (exact match)
         - month: Filter by exact month (YYYY-MM-DD format, day should be 01). Defaults to the
           current month (JST) when none of month/month_gte/month_lte is supplied.
         - month_gte: Filter by month >= date (YYYY-MM-DD format)
@@ -1554,6 +1566,52 @@ paths:
       responses:
         '204':
           description: No response body
+  /api/monthly-costs/summary/:
+    get:
+      operationId: monthly_costs_summary_list
+      description: Cost per project month and currency, summed over services. Not
+        paginated. Rows without a month are left out. Same filters and organization
+        scoping as the list.
+      parameters:
+      - in: query
+        name: month
+        schema:
+          type: string
+        description: Filter by exact month (YYYY-MM-DD format)
+      - in: query
+        name: month_gte
+        schema:
+          type: string
+        description: Filter by month >= date (YYYY-MM-DD format)
+      - in: query
+        name: month_lte
+        schema:
+          type: string
+        description: Filter by month <= date (YYYY-MM-DD format)
+      - in: query
+        name: project
+        schema:
+          type: string
+        description: Filter by project UUID
+      - in: query
+        name: service
+        schema:
+          type: string
+        description: Filter by service type
+      tags:
+      - monthly-costs
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ProjectMonthlyCostSummary'
+          description: ''
   /api/octocat/github-repositories/:
     get:
       operationId: octocat_github_repositories_list
@@ -2567,6 +2625,9 @@ paths:
         - phase: Include only the given phase key(s); repeatable, e.g. ?phase=verbal-order&phase=under-contract
         - category: Include only the given category key (exact match)
         - exclude_category: Exclude the given category key (exact match), e.g. drop non-project rows
+        - open_on_or_after: YYYY-MM-DD; not closed, or closed on/after the date (JST)
+
+        **summary/:** the same filters and scoping with a slim serializer (KippoProjectSummarySerializer) for pickers.
 
         **Permissions:**
         - Read (GET): Authenticated users (organization-scoped for regular users)
@@ -2596,6 +2657,13 @@ paths:
         schema:
           type: boolean
         description: Filter by active status (display_as_active field)
+      - in: query
+        name: open_on_or_after
+        schema:
+          type: string
+        description: 'YYYY-MM-DD. Only projects open on or after this date: not closed,
+          or closed on/after it (JST). E.g. a week''s start date gives every project
+          that was open during that week.'
       - name: page
         required: false
         in: query
@@ -2650,6 +2718,9 @@ paths:
         - phase: Include only the given phase key(s); repeatable, e.g. ?phase=verbal-order&phase=under-contract
         - category: Include only the given category key (exact match)
         - exclude_category: Exclude the given category key (exact match), e.g. drop non-project rows
+        - open_on_or_after: YYYY-MM-DD; not closed, or closed on/after the date (JST)
+
+        **summary/:** the same filters and scoping with a slim serializer (KippoProjectSummarySerializer) for pickers.
 
         **Permissions:**
         - Read (GET): Authenticated users (organization-scoped for regular users)
@@ -2696,6 +2767,9 @@ paths:
         - phase: Include only the given phase key(s); repeatable, e.g. ?phase=verbal-order&phase=under-contract
         - category: Include only the given category key (exact match)
         - exclude_category: Exclude the given category key (exact match), e.g. drop non-project rows
+        - open_on_or_after: YYYY-MM-DD; not closed, or closed on/after the date (JST)
+
+        **summary/:** the same filters and scoping with a slim serializer (KippoProjectSummarySerializer) for pickers.
 
         **Permissions:**
         - Read (GET): Authenticated users (organization-scoped for regular users)
@@ -2737,6 +2811,9 @@ paths:
         - phase: Include only the given phase key(s); repeatable, e.g. ?phase=verbal-order&phase=under-contract
         - category: Include only the given category key (exact match)
         - exclude_category: Exclude the given category key (exact match), e.g. drop non-project rows
+        - open_on_or_after: YYYY-MM-DD; not closed, or closed on/after the date (JST)
+
+        **summary/:** the same filters and scoping with a slim serializer (KippoProjectSummarySerializer) for pickers.
 
         **Permissions:**
         - Read (GET): Authenticated users (organization-scoped for regular users)
@@ -2790,6 +2867,9 @@ paths:
         - phase: Include only the given phase key(s); repeatable, e.g. ?phase=verbal-order&phase=under-contract
         - category: Include only the given category key (exact match)
         - exclude_category: Exclude the given category key (exact match), e.g. drop non-project rows
+        - open_on_or_after: YYYY-MM-DD; not closed, or closed on/after the date (JST)
+
+        **summary/:** the same filters and scoping with a slim serializer (KippoProjectSummarySerializer) for pickers.
 
         **Permissions:**
         - Read (GET): Authenticated users (organization-scoped for regular users)
@@ -2842,6 +2922,9 @@ paths:
         - phase: Include only the given phase key(s); repeatable, e.g. ?phase=verbal-order&phase=under-contract
         - category: Include only the given category key (exact match)
         - exclude_category: Exclude the given category key (exact match), e.g. drop non-project rows
+        - open_on_or_after: YYYY-MM-DD; not closed, or closed on/after the date (JST)
+
+        **summary/:** the same filters and scoping with a slim serializer (KippoProjectSummarySerializer) for pickers.
 
         **Permissions:**
         - Read (GET): Authenticated users (organization-scoped for regular users)
@@ -3853,6 +3936,80 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/KippoProjectStatusComment'
+          description: ''
+  /api/projects/summary/:
+    get:
+      operationId: projects_summary_list
+      description: Slim, paginated project list for pickers (kippo-ui weekly effort),
+        kippo#89.
+      parameters:
+      - in: query
+        name: category
+        schema:
+          type: string
+        description: Filter by category (exact match on the KippoProject.category
+          value, e.g. 'PAO')
+      - in: query
+        name: customer
+        schema:
+          type: string
+        description: Filter by customer UUID (exact match on KippoProject.customer).
+      - in: query
+        name: exclude_category
+        schema:
+          type: string
+        description: Exclude projects whose category key matches this value (e.g.
+          'non-project').
+      - in: query
+        name: is_active
+        schema:
+          type: boolean
+        description: Filter by active status (display_as_active field)
+      - in: query
+        name: open_on_or_after
+        schema:
+          type: string
+        description: 'YYYY-MM-DD. Only projects open on or after this date: not closed,
+          or closed on/after it (JST). E.g. a week''s start date gives every project
+          that was open during that week.'
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      - name: page_size
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      - in: query
+        name: phase
+        schema:
+          type: array
+          items:
+            type: string
+        description: Filter by phase key. Repeatable — pass the parameter once per
+          phase (e.g. ?phase=verbal-order&phase=under-contract) to match the admin's
+          multi-select フェーズ filter. Unknown keys match nothing.
+      - in: query
+        name: search
+        schema:
+          type: string
+        description: Case-insensitive substring match on the project name (for name-search
+          pickers).
+      tags:
+      - projects
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedKippoProjectSummaryList'
           description: ''
   /api/projects/weeklyeffort/:
     get:
@@ -9621,6 +9778,53 @@ components:
           description: Current Status
       required:
       - comment
+    KippoProjectSummary:
+      type: object
+      description: |-
+        The columns a project picker needs (GET /api/projects/summary/, kippo#89).
+
+        KippoProjectSerializer carries 55 fields and per-page batch queries (about 3.5 KB a project on prod);
+        the weekly-effort picker uses these seven.
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        name:
+          type: string
+          readOnly: true
+          title: プロジェクト名
+          description: プロジェクトの名称
+        organization:
+          type: string
+          format: uuid
+          readOnly: true
+          title: 組織
+        customer_name:
+          type: string
+          readOnly: true
+          nullable: true
+        category:
+          type: string
+          readOnly: true
+        is_closed:
+          type: boolean
+          readOnly: true
+          title: プロジェクト終了済み
+          description: プロジェクト完了時に手動で設定します
+        closed_datetime:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+      required:
+      - category
+      - closed_datetime
+      - customer_name
+      - id
+      - is_closed
+      - name
+      - organization
     KippoProjectUserStatisfactionResult:
       type: object
       description: |-
@@ -10145,6 +10349,29 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/KippoProjectStatusComment'
+    PaginatedKippoProjectSummaryList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/KippoProjectSummary'
     PaginatedKippoProjectUserStatisfactionResultList:
       type: object
       required:
@@ -12002,6 +12229,16 @@ components:
         project_name:
           type: string
           readOnly: true
+        project_customer_name:
+          type: string
+          readOnly: true
+          nullable: true
+        project_phase_display:
+          type: string
+          readOnly: true
+        project_confidence:
+          type: integer
+          readOnly: true
         user:
           type: string
           format: uuid
@@ -12061,7 +12298,10 @@ components:
       - id
       - percentage
       - project
+      - project_confidence
+      - project_customer_name
       - project_name
+      - project_phase_display
       - updated_datetime
       - user
       - user_display_name
@@ -12181,6 +12421,31 @@ components:
       - cost
       - project
       - service
+    ProjectMonthlyCostSummary:
+      type: object
+      description: One project month's cost in one currency, summed over services
+        (GET /api/monthly-costs/summary/, kippo#91).
+      properties:
+        project:
+          type: string
+          format: uuid
+          readOnly: true
+        month:
+          type: string
+          format: date
+          readOnly: true
+        currency:
+          type: string
+          readOnly: true
+        total:
+          type: number
+          format: double
+          readOnly: true
+      required:
+      - currency
+      - month
+      - project
+      - total
     ProjectParticipant:
       type: object
       description: 'A project participant (kippo#75): the parent of the user''s monthly

@@ -4,7 +4,6 @@ import { Layout } from "~/components/layout";
 import { MAX_PERCENTAGE_PER_MONTH } from "~/components/project-assignments/utils";
 import { useAuthGate } from "~/hooks/useAuthGate";
 import { useMyAssignments } from "~/hooks/useMyAssignments";
-import type { KippoProject } from "~/lib/api/generated/models";
 import { addMonths, firstOfMonth, formatMonth } from "~/lib/dates";
 import {
   MY_ASSIGNMENTS_MONTHS_BEFORE,
@@ -82,23 +81,13 @@ export default function MyAssignments() {
         {state.error && (
           <div className="rounded-md bg-red-50 p-4 text-sm text-red-800">{state.error}</div>
         )}
-        {state.isLoading ? (
-          <LoadingPanel />
-        ) : (
-          <MyAssignmentsTable matrix={state.matrix} projectsById={state.projectsById} />
-        )}
+        {state.isLoading ? <LoadingPanel /> : <MyAssignmentsTable matrix={state.matrix} />}
       </div>
     </Layout>
   );
 }
 
-function MyAssignmentsTable({
-  matrix,
-  projectsById,
-}: {
-  matrix: MyAssignmentsMatrix;
-  projectsById: ReadonlyMap<string, KippoProject>;
-}) {
+function MyAssignmentsTable({ matrix }: { matrix: MyAssignmentsMatrix }) {
   if (matrix.columns.length === 0) {
     return (
       <section className="bg-white shadow rounded-lg p-6">
@@ -114,11 +103,7 @@ function MyAssignmentsTable({
           <tr className="border-b border-gray-200 text-left text-xs text-gray-500 align-bottom">
             <th className="py-2 pr-4 whitespace-nowrap">月</th>
             {matrix.columns.map((column) => (
-              <ProjectHeader
-                key={column.projectId}
-                column={column}
-                project={projectsById.get(column.projectId)}
-              />
+              <ProjectHeader key={column.projectId} column={column} />
             ))}
             <th className="py-2 px-3 text-right whitespace-nowrap">月合計</th>
           </tr>
@@ -158,15 +143,7 @@ function MyAssignmentsTable({
   );
 }
 
-function ProjectHeader({
-  column,
-  project,
-}: {
-  column: MyAssignmentsColumn;
-  project: KippoProject | undefined;
-}) {
-  const confidence =
-    typeof project?.confidence === "number" ? ` · 確度 ${project.confidence}%` : "";
+function ProjectHeader({ column }: { column: MyAssignmentsColumn }) {
   return (
     <th className="py-2 px-3 text-right font-normal min-w-[8rem]">
       <Link
@@ -175,14 +152,11 @@ function ProjectHeader({
       >
         {column.projectName}
       </Link>
-      {project && (
-        <span className="block text-gray-500">
-          {project.customer_name}
-          <br />
-          {project.phase_display}
-          {confidence}
-        </span>
-      )}
+      <span className="block text-gray-500">
+        {column.customerName}
+        <br />
+        {column.phaseDisplay} · 確度 {column.confidence}%
+      </span>
     </th>
   );
 }
