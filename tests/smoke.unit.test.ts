@@ -1,12 +1,17 @@
 import { describe, expect, test } from "vitest";
 import {
+  apiCalls,
+  callsTo,
   checksOrFailure,
   evaluateRoute,
+  everyCallHas,
+  exactlyOne,
   evaluateSchema,
   isSafeRequest,
   manifestName,
   median,
   type NetworkRow,
+  noCallTo,
   parameterlessGetPaths,
   parseEnvFile,
   releaseAssetName,
@@ -237,5 +242,73 @@ describe("smoke: checksOrFailure", () => {
     expect(await checksOrFailure("UI checks", failing)).toEqual([
       { name: "UI checks", status: "fail", detail: "did not finish: browser did not start" },
     ]);
+  });
+});
+
+describe("smoke: request rules", () => {
+  const calls = (...paths: string[]) =>
+    apiCalls(paths.map((path) => row({ url: `${BASE}${path}` })));
+
+  test("apiCalls drops the stage prefix, keeps the query and skips non-API requests", () => {
+    const [call, ...rest] = apiCalls([
+      row({ url: `${BASE}/api/projects/summary/?page_size=200&open_on_or_after=2026-11-30` }),
+      row({ url: `${BASE}/static/ui/assets/app.js` }),
+    ]);
+    expect(rest).toEqual([]);
+    expect(call.path).toBe("/api/projects/summary/");
+    expect(call.params.get("open_on_or_after")).toBe("2026-11-30");
+  });
+
+  test("callsTo matches the path exactly and every listed parameter", () => {
+    const seen = calls("/api/projects/?is_active=true&page_size=200", "/api/projects/summary/");
+    expect(callsTo(seen, "/api/projects/")).toHaveLength(1);
+    expect(callsTo(seen, "/api/projects/", { is_active: "true", page_size: true })).toHaveLength(1);
+    expect(callsTo(seen, "/api/projects/", { page_size: "50" })).toHaveLength(0);
+  });
+
+  test("exactlyOne fails on zero, two, or one call without the parameters", () => {
+    const rule = exactlyOne("/api/projects/", { page_size: "200" });
+    expect(rule(calls("/api/projects/?page_size=200"))).toBe(true);
+    expect(rule(calls())).toBe(false);
+    expect(
+      rule(calls("/api/projects/?page_size=200&page=1", "/api/projects/?page_size=200&page=2")),
+    ).toBe(false);
+    expect(rule(calls("/api/projects/?page=1"))).toBe(false);
+  });
+
+  test("everyCallHas needs at least one call, and all of them filtered", () => {
+    const rule = everyCallHas("/api/monthly-assignments/", { user_username: true });
+    expect(rule(calls("/api/monthly-assignments/?user_username=me&page=1"))).toBe(true);
+    expect(rule(calls())).toBe(false);
+    expect(
+      rule(
+        calls(
+          "/api/monthly-assignments/?user_username=me",
+          "/api/monthly-assignments/?month=2026-11-01",
+        ),
+      ),
+    ).toBe(false);
+  });
+
+  test("noCallTo matches a path string exactly, or a pattern", () => {
+    expect(noCallTo("/api/monthly-costs/")(calls("/api/monthly-costs/summary/"))).toBe(true);
+    expect(noCallTo("/api/monthly-costs/")(calls("/api/monthly-costs/?page=2"))).toBe(false);
+    const detail = noCallTo(/^\/api\/projects\/[0-9a-f-]{36}\/$/);
+    expect(detail(calls("/api/projects/summary/"))).toBe(true);
+    expect(detail(calls("/api/projects/34a67091-4312-4e06-99a1-bc704ccd5a09/"))).toBe(false);
+  });
+
+  test("a rule that does not hold fails the route and names its expectation", () => {
+    const requestRules = [
+      {
+        expect: "no /api/token/from-session/ (kippo#88)",
+        holds: noCallTo("/api/token/from-session/"),
+      },
+      { expect: "one /api/projects/", holds: exactlyOne("/api/projects/") },
+    ];
+    const network = [row(), row({ url: `${BASE}/api/token/from-session/`, status: 403 })];
+    const result = evaluateRoute(observation({ network }), { ...expectation, requestRules });
+    expect(result.problems).toEqual(["request rule: no /api/token/from-session/ (kippo#88)"]);
+    expect(evaluateRoute(observation(), { ...expectation, requestRules }).problems).toEqual([]);
   });
 });
