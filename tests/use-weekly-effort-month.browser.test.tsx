@@ -32,7 +32,12 @@ const ctl = vi.hoisted(() => {
   return { registry, get, isMonthEffortCall };
 });
 
+const fetchAllMonthlyAssignments = vi.hoisted(() =>
+  vi.fn((params: { month: string }) => ctl.get(`A:${params.month.substring(0, 7)}`).promise),
+);
+
 vi.mock("~/lib/api/pagination", () => ({
+  fetchAllMonthlyAssignments,
   fetchAllProjects: vi.fn(() =>
     Promise.resolve([
       {
@@ -59,11 +64,6 @@ vi.mock("~/lib/api/generated/weekly-effort/weekly-effort", () => ({
     Promise.resolve({ status: 200, data: { missing_weeks: [] } }),
   ),
 }));
-vi.mock("~/lib/api/generated/monthly-assignments/monthly-assignments", () => ({
-  monthlyAssignmentsList: vi.fn(
-    (params: { month: string }) => ctl.get(`A:${params.month.substring(0, 7)}`).promise,
-  ),
-}));
 vi.mock("~/lib/api/generated/projects/projects", () => ({
   projectsWeeklyeffortList: vi.fn(
     (params: { week_start_gte?: string; week_start_lte?: string }) => {
@@ -82,7 +82,7 @@ function resolveMonth(
   month: string,
   data: { effort: Array<{ project: string; hours: number }>; assignments?: unknown[] },
 ) {
-  ctl.get(`A:${month}`).resolve({ data: { results: data.assignments ?? [] } });
+  ctl.get(`A:${month}`).resolve(data.assignments ?? []);
   ctl.get(`E:${month}`).resolve({ data: { results: data.effort } });
 }
 
@@ -132,6 +132,7 @@ describe("useWeeklyEffort — target-month monthly data (PR #94)", () => {
 
   beforeEach(() => {
     ctl.registry.clear();
+    fetchAllMonthlyAssignments.mockClear();
     container = document.createElement("div");
     document.body.appendChild(container);
     root = createRoot(container);
@@ -186,5 +187,20 @@ describe("useWeeklyEffort — target-month monthly data (PR #94)", () => {
     const text = container.querySelector('[data-testid="state"]')?.textContent ?? "";
     expect(text).toContain("pc");
     expect(text).not.toContain("pb");
+  });
+
+  test("requests the user's own assignments for the month, every page (kippo#90)", async () => {
+    root.render(<Harness weekStart="2026-05-11" />);
+    resolveMonth("2026-05", {
+      effort: [],
+      assignments: [assignment("pa", 20), assignment("pb", 70)],
+    });
+    // sorted by percentage, largest first
+    await waitForState(container, (s) => s.assignments.join(",") === "pb,pa");
+    expect(fetchAllMonthlyAssignments).toHaveBeenCalledWith({
+      month: "2026-05-01",
+      user_username: "me",
+      page_size: 200,
+    });
   });
 });

@@ -6,7 +6,15 @@ export const MY_ASSIGNMENTS_WINDOW_MONTHS = 12;
 /** The default window starts this many months before the current month. */
 export const MY_ASSIGNMENTS_MONTHS_BEFORE = 5;
 
-export type MyAssignmentsColumn = { projectId: string; projectName: string; total: number };
+export type MyAssignmentsColumn = {
+  projectId: string;
+  projectName: string;
+  /** Project header data carried on each assignment row (kippo#90). */
+  customerName: string | null;
+  phaseDisplay: string;
+  confidence: number;
+  total: number;
+};
 export type MyAssignmentsRow = {
   month: string;
   percentByProject: ReadonlyMap<string, number>;
@@ -33,6 +41,9 @@ export function buildMyAssignmentsMatrix(
     const column = columnsById.get(a.project) ?? {
       projectId: a.project,
       projectName: a.project_name,
+      customerName: a.project_customer_name,
+      phaseDisplay: a.project_phase_display,
+      confidence: a.project_confidence,
       total: 0,
     };
     columnsById.set(a.project, { ...column, total: column.total + a.percentage });

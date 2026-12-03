@@ -3,7 +3,15 @@ import type { ProjectMonthlyAssignment } from "~/lib/api/generated/models";
 import { buildMyAssignmentsMatrix, monthRange } from "~/lib/my-assignments";
 
 const row = (project: string, project_name: string, month: string, percentage: number) =>
-  ({ project, project_name, month, percentage }) as unknown as ProjectMonthlyAssignment;
+  ({
+    project,
+    project_name,
+    project_customer_name: `${project_name} Co`,
+    project_phase_display: "契約(稼働中)",
+    project_confidence: 99,
+    month,
+    percentage,
+  }) as unknown as ProjectMonthlyAssignment;
 
 describe("buildMyAssignmentsMatrix (kiconiaworks/kippo#74)", () => {
   test("monthRange crosses the year boundary", () => {
@@ -25,6 +33,11 @@ describe("buildMyAssignmentsMatrix (kiconiaworks/kippo#74)", () => {
       ["Beta", 120],
       ["Alpha", 40],
     ]);
+    expect(matrix.columns[0]).toMatchObject({
+      customerName: "Beta Co",
+      phaseDisplay: "契約(稼働中)",
+      confidence: 99,
+    });
     expect(matrix.rows.map((r) => r.total)).toEqual([110, 50, 0]);
     expect(matrix.rows[1].percentByProject.get("b")).toBe(50);
     expect(matrix.rows[1].percentByProject.has("a")).toBe(false);
