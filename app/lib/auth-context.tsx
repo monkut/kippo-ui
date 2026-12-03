@@ -29,15 +29,45 @@ async function fetchProfileTimeZone(): Promise<string | undefined> {
   }
 }
 
+// Refresh slightly before the exp claim so the token does not expire on the way to the server.
+const TOKEN_EXPIRY_MARGIN_MS = 30_000;
+
+/** The JWT `exp` claim (seconds since the epoch), or null when the token is not a readable JWT. */
+function readTokenExpiry(token: string): number | null {
+  const payload = token.split(".")[1];
+  if (!payload) return null;
+  try {
+    const claims = JSON.parse(atob(payload.replace(/-/g, "+").replace(/_/g, "/")));
+    return typeof claims.exp === "number" ? claims.exp : null;
+  } catch {
+    return null;
+  }
+}
+
+/** True when the access token's exp claim has passed (or is about to). Unreadable tokens count as not expired. */
+export function isAccessTokenExpired(token: string, nowMs: number = Date.now()): boolean {
+  const exp = readTokenExpiry(token);
+  return exp !== null && exp * 1000 <= nowMs + TOKEN_EXPIRY_MARGIN_MS;
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
-    // Check for session auth first (Django admin login), then fall back to JWT token
     const checkAuth = async () => {
+      // An expired access token makes auth/me answer 401 and costs two more round trips
+      // (refresh, auth/me again) before any page data loads: refresh it up front (kippo#88).
+      let storedToken = localStorage.getItem("authToken");
+      let refreshTried = false;
+      if (storedToken && isAccessTokenExpired(storedToken)) {
+        refreshTried = true;
+        storedToken = (await getRefreshedToken()) ?? storedToken;
+      }
+
       try {
-        // Try to get current user via session auth
+        // JWT authentication runs before session authentication, so a 200 with a stored token means
+        // the token itself is valid; without one, the Django admin session cookie authenticates.
         const response = await authMeRetrieve();
 
         if (response.status === 200 && response.data.username) {
@@ -45,7 +75,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           // Dates are displayed in the profile timezone (lib/dates); set before the user is published.
           setDisplayTimeZone(response.data.effective_timezone_name);
 
-          // Try to get JWT tokens for API calls (avoids CSRF issues)
+          // The stored JWT already works: skip the session → JWT exchange (403 for a JWT-only user).
+          if (storedToken) {
+            localStorage.setItem("username", username);
+            setUser({ username, token: storedToken });
+            setIsLoading(false);
+            return;
+          }
+
+          // Session-only (Django admin login): get JWT tokens for API calls (avoids CSRF issues)
           try {
             const tokenResponse = await tokenFromSessionRetrieve();
 
@@ -67,19 +105,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
               return;
             }
           } catch {
-            // Token fetch failed, check for existing tokens
-          }
-
-          // Fallback: use existing JWT tokens from localStorage if available
-          const existingToken = localStorage.getItem("authToken");
-          if (existingToken) {
-            setUser({
-              username,
-              token: existingToken,
-              isSessionAuth: true,
-            });
-            setIsLoading(false);
-            return;
+            // Token fetch failed: session-only auth below
           }
 
           // No JWT tokens available - session-only auth (limited functionality)
@@ -98,10 +124,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const token = localStorage.getItem("authToken");
       const username = localStorage.getItem("username");
       if (token && username) {
-        // An expired access token is the usual way here: auth/me answers 401 and is not retried
-        // (custom-fetch bootstrap paths). Refresh it and read the profile timezone before the
-        // user is published, otherwise dates stay in JST for the whole session.
-        const refreshedToken = await getRefreshedToken();
+        // auth/me answered 401 (it is not retried, see custom-fetch bootstrap paths) for a token the
+        // expiry check above did not catch. Refresh it, unless that already failed, and read the
+        // profile timezone before the user is published, otherwise dates stay in JST for the session.
+        const refreshedToken = refreshTried ? null : await getRefreshedToken();
         if (refreshedToken) {
           setDisplayTimeZone(await fetchProfileTimeZone());
         }
