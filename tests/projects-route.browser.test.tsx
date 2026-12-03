@@ -9,6 +9,8 @@ import type { KippoProject } from "../app/lib/api/generated/models";
 const projectsList = vi.fn();
 vi.mock("~/lib/api/generated/projects/projects", () => ({
   projectsList: (...args: unknown[]) => projectsList(...args),
+  // imported by ~/lib/api/pagination; unused by this route
+  projectsWeeklyeffortList: vi.fn(),
 }));
 vi.mock("~/lib/auth-context", () => ({
   useAuth: () => ({ user: { username: "me" }, isLoading: false }),
@@ -74,6 +76,7 @@ describe("Projects route — search / sort / per-month rows", () => {
 
   test("renders per-month rows for a monthly-billing project", async () => {
     projectsList.mockResolvedValue({
+      status: 200,
       data: {
         results: [
           makeProject({
@@ -101,8 +104,31 @@ describe("Projects route — search / sort / per-month rows", () => {
     expect(container.textContent).toContain("¥300,000");
   });
 
+  test("lists the active projects of every page (kippo#92)", async () => {
+    const pageOne = Array.from({ length: 2 }, (_, i) =>
+      makeProject({ id: `a${i}`, name: `Page1-${i}` }),
+    );
+    const pageTwo = [makeProject({ id: "b0", name: "Page2-0" })];
+    projectsList.mockImplementation((params: { page?: number }) =>
+      Promise.resolve({
+        status: 200,
+        data: { count: 3, results: params.page === 2 ? pageTwo : pageOne },
+      }),
+    );
+    root.render(<Projects />);
+    await waitFor(() => (container.textContent?.includes("Page2-0") ? true : null));
+
+    expect(container.textContent).toContain("Page1-0");
+    expect(container.textContent).toContain("Page1-1");
+    expect(container.textContent).toContain("Page2-0");
+    expect(projectsList).toHaveBeenCalledWith(
+      expect.objectContaining({ is_active: true, page: 1, page_size: 200 }),
+    );
+  });
+
   test("no per-month section for a delivery project", async () => {
     projectsList.mockResolvedValue({
+      status: 200,
       data: {
         results: [makeProject({ id: "d", name: "Delivery Project", billing_types: ["delivery"] })],
       },
@@ -114,6 +140,7 @@ describe("Projects route — search / sort / per-month rows", () => {
 
   test("search filters by customer name", async () => {
     projectsList.mockResolvedValue({
+      status: 200,
       data: {
         results: [
           makeProject({ id: "a", name: "Alpha", customer_name: "Acme Co" }),
