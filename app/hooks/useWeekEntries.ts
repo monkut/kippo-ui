@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   projectsWeeklyeffortList,
   projectsWeeklyeffortCreate,
@@ -9,9 +9,9 @@ import {
   weeklyEffortExpectedHoursRetrieve,
   weeklyEffortMissingWeeksRetrieve,
 } from "~/lib/api/generated/weekly-effort/weekly-effort";
-import { fetchAllProjects } from "~/lib/api/pagination";
+import { fetchAllProjectSummaries } from "~/lib/api/pagination";
 import { readList } from "~/lib/api/read-list";
-import type { KippoProject, ProjectWeeklyEffort } from "~/lib/api/generated/models";
+import type { KippoProjectSummary, ProjectWeeklyEffort } from "~/lib/api/generated/models";
 import type { FormEntry } from "~/components/weekly-effort/types";
 import {
   createEmptyEntry,
@@ -23,15 +23,22 @@ type AuthUser = {
   username: string;
 };
 
+// The API caps page_size at 200 (kippo: commons.pagination.CustomPageNumberPagination).
+const MAX_PAGE_SIZE = 200;
+
 function buildTemplateEntries(
   sourceEntries: ProjectWeeklyEffort[],
-  projectsList: KippoProject[],
+  projectsList: KippoProjectSummary[],
   resetHours: boolean,
   targetWeekStart: string,
 ): FormEntry[] {
   const projectsMap = new Map(projectsList.map((p) => [p.id, p]));
+  // A project missing from the list was closed before the list's cutoff, so it is not open now (kippo#89).
   const carried = sourceEntries
-    .filter((e) => isProjectOpenForWeek(projectsMap.get(e.project), targetWeekStart))
+    .filter((e) => {
+      const project = projectsMap.get(e.project);
+      return project !== undefined && isProjectOpenForWeek(project, targetWeekStart);
+    })
     .map((e, idx) => {
       const project = projectsMap.get(e.project);
       const filterType: "project" | "anon-project" =
@@ -52,7 +59,7 @@ export type UseWeekEntriesReturn = {
   isSubmitting: boolean;
   error: string;
   setError: (err: string) => void;
-  projects: KippoProject[];
+  projects: KippoProjectSummary[];
   recentUserEntries: ProjectWeeklyEffort[];
   selectedWeekEntries: ProjectWeeklyEffort[];
   expectedHours: number | null;
@@ -83,8 +90,22 @@ export function useWeekEntries(
   const [missingWeeks, setMissingWeeks] = useState<string[]>([]);
   const [recentUserEntries, setRecentUserEntries] = useState<ProjectWeeklyEffort[]>([]);
   const [selectedWeekEntries, setSelectedWeekEntries] = useState<ProjectWeeklyEffort[]>([]);
-  const [projects, setProjects] = useState<KippoProject[]>([]);
+  const [projects, setProjects] = useState<KippoProjectSummary[]>([]);
   const [templateEntries, setTemplateEntries] = useState<FormEntry[]>([]);
+  // The week start `projects` was loaded for. The list holds every project open on or after it,
+  // which covers that week and every later one (kippo#89).
+  const projectsCutoffRef = useRef("");
+
+  /** Projects open during `cutoff`'s week or later: not closed, or closed on/after it. */
+  const fetchProjectsOpenSince = useCallback(async (cutoff: string) => {
+    const list = await fetchAllProjectSummaries({
+      open_on_or_after: cutoff,
+      page_size: MAX_PAGE_SIZE,
+    });
+    projectsCutoffRef.current = cutoff;
+    setProjects(list);
+    return list;
+  }, []);
 
   const fetchExpectedHours = useCallback(async (weekStartDate: string) => {
     try {
@@ -111,7 +132,7 @@ export function useWeekEntries(
         const initialWindow = twoWeekWindow(weekStart);
         const [allProjects, weeklyEffortRes, missingWeeksRes, expectedHoursRes] = await Promise.all(
           [
-            fetchAllProjects(),
+            fetchProjectsOpenSince(weekStart),
             projectsWeeklyeffortList({
               user_username: user.username,
               week_start_gte: initialWindow.gte,
@@ -121,8 +142,6 @@ export function useWeekEntries(
             weeklyEffortExpectedHoursRetrieve({ week_start: weekStart }).catch(() => null),
           ],
         );
-
-        setProjects(allProjects);
 
         if (expectedHoursRes?.status === 200) {
           setExpectedHours(expectedHoursRes.data.expected_hours ?? null);
@@ -168,6 +187,11 @@ export function useWeekEntries(
       const window = twoWeekWindow(weekStart);
 
       try {
+        // An earlier week can list projects closed since the loaded cutoff: reload for it.
+        const weekProjects =
+          weekStart < projectsCutoffRef.current
+            ? await fetchProjectsOpenSince(weekStart)
+            : projects;
         const weeklyEffortRes = await projectsWeeklyeffortList({
           user_username: user?.username,
           week_start_gte: window.gte,
@@ -186,7 +210,7 @@ export function useWeekEntries(
           const previousWeekEntries = windowEntries.filter((e) => e.week_start !== weekStart);
           setTemplateEntries(
             previousWeekEntries.length > 0
-              ? buildTemplateEntries(previousWeekEntries, projects, true, weekStart)
+              ? buildTemplateEntries(previousWeekEntries, weekProjects, true, weekStart)
               : [createEmptyEntry()],
           );
         }
@@ -197,9 +221,10 @@ export function useWeekEntries(
 
     updateWeekData();
     // `projects` intentionally omitted: including it causes a duplicate-fetch cascade on initial mount (#44).
-    // `projects` is set exactly once by the initial-load effect; the runtime early return above still gates first invocation.
+    // `projects` is set by the initial-load effect, and by this effect when the week moves before the loaded cutoff;
+    // the runtime early return above still gates first invocation.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [weekStart, fetchExpectedHours, user]);
+  }, [weekStart, fetchExpectedHours, fetchProjectsOpenSince, user]);
 
   const createEntries = useCallback(
     async (entries: FormEntry[], currentWeekStart: string): Promise<boolean> => {

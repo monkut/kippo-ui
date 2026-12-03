@@ -2,15 +2,21 @@ import type {
   CustomersListParams,
   KippoCustomer,
   KippoProject,
+  KippoProjectSummary,
   MonthlyAssignmentsListParams,
   ProjectMonthlyAssignment,
   ProjectsListParams,
+  ProjectsSummaryListParams,
   ProjectsWeeklyeffortListParams,
   ProjectWeeklyEffort,
 } from "./generated/models";
 import { customersList } from "./generated/customers/customers";
 import { monthlyAssignmentsList } from "./generated/monthly-assignments/monthly-assignments";
-import { projectsList, projectsWeeklyeffortList } from "./generated/projects/projects";
+import {
+  projectsList,
+  projectsSummaryList,
+  projectsWeeklyeffortList,
+} from "./generated/projects/projects";
 
 const FETCH_ALL_CONCURRENCY = 5;
 
@@ -54,6 +60,13 @@ export function fetchAllProjects(
   params?: Omit<ProjectsListParams, "page">,
 ): Promise<KippoProject[]> {
   return fetchAllPaginated(projectsList, { ...params } as ProjectsListParams);
+}
+
+/** The slim picker list (GET /api/projects/summary/, kippo#89). */
+export function fetchAllProjectSummaries(
+  params?: Omit<ProjectsSummaryListParams, "page">,
+): Promise<KippoProjectSummary[]> {
+  return fetchAllPaginated(projectsSummaryList, { ...params } as ProjectsSummaryListParams);
 }
 
 export function fetchAllMonthlyAssignments(

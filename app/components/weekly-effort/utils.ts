@@ -1,5 +1,5 @@
 import { formatDateKey } from "~/lib/dates";
-import type { KippoProject } from "~/lib/api/generated/models";
+import type { KippoProjectSummary } from "~/lib/api/generated/models";
 import type { SearchableSelectOption } from "~/components/searchable-select";
 import type { FormEntry } from "./types";
 
@@ -80,7 +80,7 @@ export function computeMonthEffortPercents(
 }
 
 export function isProjectOpenForWeek(
-  project: KippoProject | undefined,
+  project: KippoProjectSummary | undefined,
   weekStart: string,
 ): boolean {
   if (!project?.closed_datetime) return true;
@@ -93,10 +93,10 @@ export function isProjectOpenForWeek(
  * alphabetically as rendered.
  */
 export function buildProjectOptions(
-  projects: KippoProject[],
+  projects: KippoProjectSummary[],
   weekStart: string,
 ): { projectOptions: SearchableSelectOption[]; nonProjectOptions: SearchableSelectOption[] } {
-  const toOption = (p: KippoProject): SearchableSelectOption => ({
+  const toOption = (p: KippoProjectSummary): SearchableSelectOption => ({
     id: p.id,
     label: p.customer_name ? `${p.name} ・ ${p.customer_name}` : p.name,
   });

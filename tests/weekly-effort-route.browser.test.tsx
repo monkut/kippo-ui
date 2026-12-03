@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { createRoot } from "react-dom/client";
 import type { UseWeeklyEffortReturn } from "~/hooks/useWeeklyEffort";
-import type { KippoProject, ProjectWeeklyEffort } from "~/lib/api/generated/models";
+import type { KippoProjectSummary, ProjectWeeklyEffort } from "~/lib/api/generated/models";
 
 // Regression for the deployed React #310 ("rendered more hooks than the previous
 // render"): the route's savedWeekProjectIds useMemo was placed AFTER the
@@ -86,7 +86,7 @@ const project = {
   id: "proj-1",
   organization: "org-1",
   customer_name: null,
-} as unknown as KippoProject;
+} as unknown as KippoProjectSummary;
 
 describe("WeeklyEffort route", () => {
   let container: HTMLDivElement;
