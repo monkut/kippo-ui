@@ -219,6 +219,7 @@ describe("ProjectDetails route", () => {
       expect(text).toContain(expected);
     }
     expect(api.projectsRetrieve).toHaveBeenCalledWith("p1");
+    expect(api.requirementsProblemDefinitionsList).toHaveBeenCalledTimes(1);
   });
 
   test("the business comment panel loads on open and closes on the second click", async () => {
@@ -262,6 +263,8 @@ describe("ProjectDetails route", () => {
     await waitFor(() => (api.requirementsAssumptionsList.mock.calls.length >= 2 ? true : null));
     expect(api.requirementsAssumptionsDestroy).toHaveBeenCalledWith(1);
     expect(api.requirementsAssumptionsList).toHaveBeenCalledTimes(2);
+    // The problem list is fetched once per load: the section and the business form share it.
+    expect(api.requirementsProblemDefinitionsList).toHaveBeenCalledTimes(2);
     await waitFor(() => hasText(container, "Assumption One"));
   });
 

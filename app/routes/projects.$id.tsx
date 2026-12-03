@@ -98,13 +98,16 @@ async function fetchProjectDetail(projectId: string) {
   };
 }
 
-/** Category choices (and the problem list) offered by the create / edit forms. */
+/**
+ * Category choices offered by the create / edit forms. The business form's problem list is the
+ * detail query's `problems`: both queries load and reload together, so a second request would
+ * return the same list.
+ */
 async function fetchFormChoices(projectId: string) {
-  const [assumptionCats, businessReqCats, techReqCats, problemsRes] = await Promise.all([
+  const [assumptionCats, businessReqCats, techReqCats] = await Promise.all([
     requirementsAssumptionsCategoriesRetrieve().then(throwOnError),
     requirementsBusinessRequirementCategoriesList({ project: projectId }).then(throwOnError),
     requirementsTechnicalRequirementCategoriesList({ project: projectId }).then(throwOnError),
-    requirementsProblemDefinitionsList({ project: projectId }).then(throwOnError),
   ]);
   return {
     // Assumption categories are enum-based choices returned as array
@@ -115,7 +118,6 @@ async function fetchFormChoices(projectId: string) {
       businessReqCats.data,
     ),
     technicalRequirementCategories: readList<ProjectTechnicalRequirementCategory>(techReqCats.data),
-    problemDefinitions: readList<ProjectProblemDefinition>(problemsRes.data),
   };
 }
 
@@ -157,7 +159,6 @@ export default function ProjectDetails() {
     choicesQuery.data?.businessRequirementCategories ?? NO_BUSINESS_CATEGORIES;
   const technicalRequirementCategories =
     choicesQuery.data?.technicalRequirementCategories ?? NO_TECHNICAL_CATEGORIES;
-  const problemDefinitions = choicesQuery.data?.problemDefinitions ?? NO_PROBLEMS;
   // Without a project id nothing is ever fetched: stay on the loading placeholder.
   const isLoading = detailQuery.isLoading || !projectId;
   const error = detailQuery.error ? "プロジェクトの読み込みに失敗しました" : "";
@@ -360,7 +361,7 @@ export default function ProjectDetails() {
           projectId={projectId}
           requirements={businessRequirements}
           categories={businessRequirementCategories}
-          problems={problemDefinitions}
+          problems={problems}
           unaddressedProblemIds={unaddressedProblemIds}
           highlightedIds={highlightedBusinessReqIds}
           onHover={setHoveredBusinessReqId}
