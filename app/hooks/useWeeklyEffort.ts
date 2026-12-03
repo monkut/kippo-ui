@@ -1,6 +1,6 @@
 import { useCallback } from "react";
 import type {
-  KippoProject,
+  KippoProjectSummary,
   PersonalHoliday,
   ProjectMonthlyAssignment,
   ProjectWeeklyEffort,
@@ -20,7 +20,7 @@ export type UseWeeklyEffortReturn = {
   isSubmitting: boolean;
   error: string;
   setError: (err: string) => void;
-  projects: KippoProject[];
+  projects: KippoProjectSummary[];
   recentUserEntries: ProjectWeeklyEffort[];
   selectedWeekEntries: ProjectWeeklyEffort[];
   monthlyAssignments: ProjectMonthlyAssignment[];

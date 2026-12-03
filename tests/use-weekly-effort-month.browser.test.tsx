@@ -29,26 +29,39 @@ const ctl = vi.hoisted(() => {
     const lteDay = Number((params.week_start_lte ?? "").split("-")[2] ?? "0");
     return gte.endsWith("-01") && lteDay >= 28;
   }
-  return { registry, get, isMonthEffortCall };
+  // entries returned for the two-week window (carry-over template source)
+  const windowEntries: unknown[] = [];
+  return { registry, get, isMonthEffortCall, windowEntries };
 });
 
 const fetchAllMonthlyAssignments = vi.hoisted(() =>
   vi.fn((params: { month: string }) => ctl.get(`A:${params.month.substring(0, 7)}`).promise),
 );
 
+// Projects open on or after the requested date (GET /api/projects/summary/, kippo#89).
+const fetchAllProjectSummaries = vi.hoisted(() =>
+  vi.fn((params: { open_on_or_after?: string }) =>
+    Promise.resolve(
+      [
+        { id: "pa", name: "PA", category: "ai-development", closed_datetime: null },
+        // closed 2026-05-20: open during May's weeks, not June's
+        {
+          id: "pz",
+          name: "PZ",
+          category: "ai-development",
+          closed_datetime: "2026-05-20T10:00:00+09:00",
+        },
+      ].filter(
+        (p) =>
+          !p.closed_datetime || (params.open_on_or_after ?? "") <= p.closed_datetime.slice(0, 10),
+      ),
+    ),
+  ),
+);
+
 vi.mock("~/lib/api/pagination", () => ({
   fetchAllMonthlyAssignments,
-  fetchAllProjects: vi.fn(() =>
-    Promise.resolve([
-      {
-        id: "pa",
-        name: "PA",
-        phase: "under-contract",
-        category: "ai-development",
-        closed_datetime: null,
-      },
-    ]),
-  ),
+  fetchAllProjectSummaries,
 }));
 vi.mock("~/lib/api/generated/personal-holidays/personal-holidays", () => ({
   personalHolidaysList: vi.fn(() => Promise.resolve({ data: { results: [] } })),
@@ -70,7 +83,7 @@ vi.mock("~/lib/api/generated/projects/projects", () => ({
       if (ctl.isMonthEffortCall(params)) {
         return ctl.get(`E:${(params.week_start_gte ?? "").substring(0, 7)}`).promise;
       }
-      return Promise.resolve({ data: { results: [] } });
+      return Promise.resolve({ data: { results: ctl.windowEntries } });
     },
   ),
   projectsWeeklyeffortCreate: vi.fn(() => Promise.resolve({ data: {} })),
@@ -202,5 +215,92 @@ describe("useWeeklyEffort — target-month monthly data (PR #94)", () => {
       user_username: "me",
       page_size: 200,
     });
+  });
+});
+
+function ProjectsHarness({ weekStart }: { weekStart: string }) {
+  const { projects, templateEntries } = useWeeklyEffort(USER, weekStart);
+  return (
+    <>
+      <div data-testid="projects">{projects.map((p) => p.id).join(",")}</div>
+      <div data-testid="template">{templateEntries.map((e) => e.projectId).join(",")}</div>
+    </>
+  );
+}
+
+async function waitForProjects(container: HTMLElement, expected: string, timeout = 3000) {
+  const start = Date.now();
+  while (Date.now() - start < timeout) {
+    if (container.querySelector('[data-testid="projects"]')?.textContent === expected) return;
+    await new Promise((r) => setTimeout(r, 20));
+  }
+  const text = container.querySelector('[data-testid="projects"]')?.textContent;
+  throw new Error(`projects never became "${expected}"; last = "${text}"`);
+}
+
+describe("useWeeklyEffort — projects open during the selected week (kippo#89)", () => {
+  let container: HTMLDivElement;
+  let root: ReturnType<typeof createRoot>;
+
+  beforeEach(() => {
+    ctl.registry.clear();
+    ctl.windowEntries.length = 0;
+    fetchAllProjectSummaries.mockClear();
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+  });
+
+  afterEach(() => {
+    root.unmount();
+    container.remove();
+    ctl.registry.clear();
+  });
+
+  test("loads the slim list for the selected week, one 200-row page", async () => {
+    root.render(<ProjectsHarness weekStart="2026-06-01" />);
+    await waitForProjects(container, "pa");
+    expect(fetchAllProjectSummaries).toHaveBeenCalledTimes(1);
+    expect(fetchAllProjectSummaries).toHaveBeenCalledWith({
+      open_on_or_after: "2026-06-01",
+      page_size: 200,
+    });
+  });
+
+  test("an earlier week reloads the list; a later week reuses it", async () => {
+    root.render(<ProjectsHarness weekStart="2026-06-01" />);
+    await waitForProjects(container, "pa");
+
+    // May 18: PZ closed on May 20, so it was open that week
+    root.render(<ProjectsHarness weekStart="2026-05-18" />);
+    await waitForProjects(container, "pa,pz");
+    expect(fetchAllProjectSummaries).toHaveBeenLastCalledWith({
+      open_on_or_after: "2026-05-18",
+      page_size: 200,
+    });
+
+    // a later week is covered by the list loaded for May 18 (the picker filters per week)
+    root.render(<ProjectsHarness weekStart="2026-06-08" />);
+    await tick();
+    await tick();
+    expect(fetchAllProjectSummaries).toHaveBeenCalledTimes(2);
+  });
+
+  test("the carry-over template skips a project closed before the loaded list's cutoff", async () => {
+    // last week's entries: PA (open) and PX, closed long ago, so not in the list
+    ctl.windowEntries.push(
+      { id: 1, project: "pa", project_name: "PA", week_start: "2026-05-25", hours: 8 },
+      { id: 2, project: "px", project_name: "PX", week_start: "2026-05-25", hours: 4 },
+    );
+    root.render(<ProjectsHarness weekStart="2026-06-01" />);
+    await waitForProjects(container, "pa");
+    const start = Date.now();
+    while (
+      container.querySelector('[data-testid="template"]')?.textContent !== "pa" &&
+      Date.now() - start < 3000
+    ) {
+      await new Promise((r) => setTimeout(r, 20));
+    }
+    expect(container.querySelector('[data-testid="template"]')?.textContent).toBe("pa");
   });
 });

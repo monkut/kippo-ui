@@ -1,5 +1,5 @@
 import { memo, useMemo, type FormEvent } from "react";
-import type { KippoProject } from "~/lib/api/generated/models";
+import type { KippoProjectSummary } from "~/lib/api/generated/models";
 import { SearchableSelect } from "~/components/searchable-select";
 import type { FormEntry } from "./types";
 import { HoursInput } from "./HoursInput";
@@ -8,7 +8,7 @@ import { buildProjectOptions, computeMonthEffortPercents } from "./utils";
 type WeeklyEffortFormProps = {
   entries: FormEntry[];
   onEntriesChange: (entries: FormEntry[]) => void;
-  projects: KippoProject[];
+  projects: KippoProjectSummary[];
   weekStart: string;
   onWeekStartChange?: (weekStart: string) => void;
   /** Saved cumulative effort hours for the target month, keyed by project id. */

@@ -10,6 +10,7 @@ const projectsList = vi.fn();
 vi.mock("~/lib/api/generated/projects/projects", () => ({
   projectsList: (...args: unknown[]) => projectsList(...args),
   // imported by ~/lib/api/pagination; unused by this route
+  projectsSummaryList: vi.fn(),
   projectsWeeklyeffortList: vi.fn(),
 }));
 vi.mock("~/lib/auth-context", () => ({

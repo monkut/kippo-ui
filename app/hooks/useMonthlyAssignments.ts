@@ -53,7 +53,8 @@ async function fetchOrgMembersForProjects(
 }
 
 function useProjects(): { projects: KippoProject[]; isLoading: boolean; error: string } {
-  const query = useApiQuery(() => fetchAllProjects({ is_active: true }), []);
+  // page_size 200: one request for the active projects instead of 50-row pages (kippo#89).
+  const query = useApiQuery(() => fetchAllProjects({ is_active: true, page_size: 200 }), []);
   return {
     projects: query.data ?? NO_PROJECTS,
     isLoading: query.isLoading,

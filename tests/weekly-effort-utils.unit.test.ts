@@ -1,6 +1,6 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import { formatDateKey } from "~/lib/dates";
-import type { KippoProject } from "~/lib/api/generated/models";
+import type { KippoProjectSummary } from "~/lib/api/generated/models";
 import {
   buildProjectOptions,
   computeMonthEffortPercents,
@@ -129,7 +129,7 @@ describe("weekly-effort utils — JST date handling", () => {
 });
 
 describe("buildProjectOptions", () => {
-  function makeProject(overrides: Partial<KippoProject>): KippoProject {
+  function makeProject(overrides: Partial<KippoProjectSummary>): KippoProjectSummary {
     return {
       id: "p",
       name: "Project",
@@ -137,7 +137,7 @@ describe("buildProjectOptions", () => {
       customer_name: null,
       closed_datetime: null,
       ...overrides,
-    } as unknown as KippoProject;
+    } as unknown as KippoProjectSummary;
   }
 
   test("labels options project-name-first and sorts by project name", () => {
