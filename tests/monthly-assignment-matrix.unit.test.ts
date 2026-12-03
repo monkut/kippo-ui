@@ -1,12 +1,14 @@
 import { describe, expect, test } from "vitest";
 import { addMonths, firstOfMonth, lastOfMonth } from "~/lib/dates";
 import {
+  applyCellDraft,
   buildCellTooltip,
   buildMonthlyMatrix,
   compareActiveKippoProjects,
   formatPersonDays,
   formatRowMonthlyTotal,
   formatRowMonthlyTotalTooltip,
+  formatRowTotalTooltip,
   getProjectEffortSpentDays,
   isProjectInMonthWindow,
   type MonthlyMatrixRow,
@@ -593,15 +595,6 @@ describe("sortMatrixRows", () => {
     ).toEqual(["b", "c", "a"]);
   });
 
-  test("sort by rowEffortDays asc / desc — null sorts LAST regardless of direction", () => {
-    expect(
-      sortMatrixRows(sample, { key: "rowEffortDays", dir: "asc" }).map((r) => r.project.id),
-    ).toEqual(["c", "a", "b"]);
-    expect(
-      sortMatrixRows(sample, { key: "rowEffortDays", dir: "desc" }).map((r) => r.project.id),
-    ).toEqual(["a", "c", "b"]);
-  });
-
   test("does not mutate the input array", () => {
     const original = [...sample];
     sortMatrixRows(sample, { key: "name", dir: "desc" });
@@ -815,5 +808,70 @@ describe("unassignedMemberNames (未割当メンバーを非表示 tooltip)", ()
       makeAssignment({ id: 2, user: "u-2", percentage: 0 }),
     ];
     expect(unassignedMemberNames(projects, assignments, members)).toEqual(["Bob", "Carol"]);
+  });
+});
+
+describe("applyCellDraft / formatRowTotalTooltip (kiconiaworks/kippo#86)", () => {
+  const rows = [
+    { project: "p-1", user: "u-1", percentage: 50 },
+    { project: "p-1", user: "u-2", percentage: 20 },
+  ] as ProjectMonthlyAssignment[];
+
+  test("the draft replaces the cell's row, adds one for an empty cell, and drops it at 0", () => {
+    const pct = (list: ProjectMonthlyAssignment[]) =>
+      list.map((a) => `${a.user}:${a.percentage}`).sort();
+    expect(pct(applyCellDraft(rows, null))).toEqual(["u-1:50", "u-2:20"]);
+    expect(
+      pct(
+        applyCellDraft(rows, {
+          projectId: "p-1",
+          userId: "u-1",
+          userDisplayName: "u-1",
+          percentage: 30,
+        }),
+      ),
+    ).toEqual(["u-1:30", "u-2:20"]);
+    expect(
+      pct(
+        applyCellDraft(rows, {
+          projectId: "p-1",
+          userId: "u-3",
+          userDisplayName: "u-3",
+          percentage: 10,
+        }),
+      ),
+    ).toEqual(["u-1:50", "u-2:20", "u-3:10"]);
+    expect(
+      pct(
+        applyCellDraft(rows, {
+          projectId: "p-1",
+          userId: "u-1",
+          userDisplayName: "u-1",
+          percentage: 0,
+        }),
+      ),
+    ).toEqual(["u-2:20"]);
+  });
+
+  test("a draft on a user's only row keeps the user's name (no crash sorting the columns)", () => {
+    const project = { id: "p-1", name: "P", start_date: "2026-01-01" } as unknown as KippoProject;
+    const saved = [
+      { project: "p-1", user: "u-9", user_display_name: "Zed", percentage: 50 },
+      { project: "p-1", user: "u-1", user_display_name: "Amy", percentage: 20 },
+    ] as ProjectMonthlyAssignment[];
+    const draft = { projectId: "p-1", userId: "u-9", userDisplayName: "Zed", percentage: 6 };
+    const m = buildMonthlyMatrix([project], applyCellDraft(saved, draft), []);
+    expect(m.users.map((u) => u.display_name)).toEqual(["Amy", "Zed"]);
+    expect(m.userTotals.get("u-9")).toBe(6);
+  });
+
+  test("the 月合計 (%) tooltip carries the person-days and, with a budget, the budget share", () => {
+    expect(formatRowTotalTooltip(4.65, null, null)).toBe(
+      "人日: 4.7人日 (Σ 割当% × 当月稼働可能日数)",
+    );
+    const withBudget = formatRowTotalTooltip(4, 20, 10);
+    expect(withBudget).toContain("予算比: 4/(20 - 10) 40%");
+    expect(withBudget).toContain("Total Project Staff Days: 20");
+    expect(formatRowTotalTooltip(null, 20, 10)).toContain("当月稼働可能日数が不明");
   });
 });

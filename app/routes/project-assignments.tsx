@@ -1,9 +1,8 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Layout } from "~/components/layout";
 import {
   CreateProjectModal,
-  EditAssignmentModal,
-  type MatrixCellClickArgs,
+  type MatrixCellCommitArgs,
   MonthPicker,
   MonthlyAssignmentMatrix,
   firstOfMonth,
@@ -12,10 +11,11 @@ import {
   unassignedMemberNames,
 } from "~/components/project-assignments";
 import { useHideUnassignedToggle } from "~/hooks/useHideUnassignedToggle";
+import { useMatrixCellCommit } from "~/hooks/useMatrixCellCommit";
 import { useMonthSearchParam } from "~/hooks/useMonthSearchParam";
 import { useMonthlyAssignments } from "~/hooks/useMonthlyAssignments";
 import { useProjectAssignmentMutations } from "~/hooks/useProjectAssignmentMutations";
-import type { KippoProjectRequest, ProjectMonthlyAssignment } from "~/lib/api/generated/models";
+import type { KippoProjectRequest } from "~/lib/api/generated/models";
 import { useAuthGate } from "~/hooks/useAuthGate";
 
 export function meta() {
@@ -23,7 +23,7 @@ export function meta() {
 }
 
 /** True when the displayed month is the current month or later — gates the
- * matrix's click-to-edit / click-to-add interactions (#22). Past months stay
+ * matrix's inline cell edit (#22, kiconiaworks/kippo#86). Past months stay
  * read-only with a `過去月のためロック` tooltip. */
 export function isEditableMonth(displayedMonth: string, today: Date): boolean {
   return displayedMonth >= firstOfMonth(today);
@@ -36,8 +36,10 @@ export default function ProjectAssignmentsMonthly() {
   const { isLoading, error, projects, hiddenLowConfidenceCount, assignments, members, refresh } =
     useMonthlyAssignments(month);
   const [mutationError, setMutationError] = useState("");
+  const handleCloseError = useCallback(() => setMutationError(""), []);
   const mutations = useProjectAssignmentMutations(refresh, setMutationError);
-  const [editTarget, setEditTarget] = useState<ProjectMonthlyAssignment | null>(null);
+  const [cellNotice, setCellNotice] = useState<string | null>(null);
+  const commitCell = useMatrixCellCommit(month, mutations, setCellNotice);
   const [createOpen, setCreateOpen] = useState(false);
   const [createdProjectName, setCreatedProjectName] = useState<string | null>(null);
 
@@ -52,13 +54,15 @@ export default function ProjectAssignmentsMonthly() {
     [projects, assignments, members],
   );
 
-  // The edited row's project for EditAssignmentModal (customer name, start / target dates).
-  const editProject = useMemo(
-    () => (editTarget ? (projects.find((p) => p.id === editTarget.project) ?? null) : null),
-    [editTarget, projects],
+  // Inline cell edit (kiconiaworks/kippo#86): a new edit clears the previous notice / error.
+  const handleCellCommit = useCallback(
+    async (args: MatrixCellCommitArgs) => {
+      setCellNotice(null);
+      setMutationError("");
+      await commitCell(args);
+    },
+    [commitCell],
   );
-
-  const handleCellClick = (args: MatrixCellClickArgs) => setEditTarget(args.assignment);
 
   const handleCreateProject = async (payload: KippoProjectRequest) => {
     const ok = await mutations.createProject(payload);
@@ -66,9 +70,10 @@ export default function ProjectAssignmentsMonthly() {
     return ok;
   };
 
-  // Drop a stale "created" confirmation when the displayed month changes.
+  // Drop a stale "created" / cell confirmation when the displayed month changes.
   useEffect(() => {
     setCreatedProjectName(null);
+    setCellNotice(null);
   }, [month]);
 
   if (authLoading) {
@@ -79,8 +84,6 @@ export default function ProjectAssignmentsMonthly() {
     );
   }
   if (!user) return null;
-
-  const combinedError = error || mutationError;
 
   return (
     <Layout title="月別プロジェクト割当">
@@ -128,9 +131,13 @@ export default function ProjectAssignmentsMonthly() {
             (口頭受注・契約(稼働中)) にすると当月のマトリクスに表示されます。
           </div>
         )}
-        {combinedError && (
-          <div className="rounded-md bg-red-50 p-4 text-sm text-red-800">{combinedError}</div>
+        {cellNotice && (
+          <div className="rounded-md bg-green-50 border border-green-200 px-4 py-2 text-sm text-green-800">
+            {cellNotice}
+          </div>
         )}
+        {error && <div className="rounded-md bg-red-50 p-4 text-sm text-red-800">{error}</div>}
+        {mutationError && <DismissibleError message={mutationError} onClose={handleCloseError} />}
         {isLoading ? (
           <LoadingPanel />
         ) : (
@@ -140,7 +147,8 @@ export default function ProjectAssignmentsMonthly() {
             members={members}
             hideUnassigned={hideUnassigned}
             editableMonth={editableMonth}
-            onCellClick={handleCellClick}
+            onCellCommit={handleCellCommit}
+            isSaving={mutations.isSaving}
           />
         )}
       </div>
@@ -149,15 +157,6 @@ export default function ProjectAssignmentsMonthly() {
         isSaving={mutations.isSaving}
         onClose={() => setCreateOpen(false)}
         onSubmit={handleCreateProject}
-      />
-      <EditAssignmentModal
-        open={editTarget !== null}
-        assignment={editTarget}
-        project={editProject}
-        isSaving={mutations.isSaving}
-        onClose={() => setEditTarget(null)}
-        onSave={mutations.updateAssignment}
-        onDelete={mutations.deleteAssignment}
       />
     </Layout>
   );
@@ -189,6 +188,34 @@ function HideUnassignedToggle({
       <label htmlFor="hide-unassigned-members" className="cursor-pointer select-none">
         未割当メンバーを非表示{count > 0 ? ` (${count})` : ""}
       </label>
+    </div>
+  );
+}
+
+/** How long a save error stays up before it closes itself. */
+const MUTATION_ERROR_DISMISS_MS = 10_000;
+
+/** A save error: closes itself after MUTATION_ERROR_DISMISS_MS, or on ✕. */
+function DismissibleError({ message, onClose }: { message: string; onClose: () => void }) {
+  useEffect(() => {
+    const timer = window.setTimeout(onClose, MUTATION_ERROR_DISMISS_MS);
+    return () => window.clearTimeout(timer);
+  }, [message, onClose]);
+  return (
+    <div
+      role="alert"
+      className="flex items-start justify-between gap-4 rounded-md bg-red-50 p-4 text-sm text-red-800"
+    >
+      <span className="whitespace-pre-line">{message}</span>
+      <button
+        type="button"
+        onClick={onClose}
+        aria-label="エラーを閉じる"
+        title="閉じる"
+        className="shrink-0 text-red-600 hover:text-red-900"
+      >
+        ✕
+      </button>
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import React from "react";
 import { createRoot } from "react-dom/client";
 import { MemoryRouter } from "react-router";
@@ -107,7 +107,7 @@ describe("MonthlyAssignmentMatrix — 確定 removed", () => {
       assignments: [makeAssignment({ id: 1, user: "u-1", is_confirmed: true })],
       members: [alice, bob],
       editableMonth: true,
-      onCellClick: () => {},
+      onCellCommit: async () => {},
     });
     await waitFor(() => container.querySelector("tbody tr"));
     expect(container.querySelector("button[aria-pressed]")).toBeNull();
@@ -118,7 +118,6 @@ describe("MonthlyAssignmentMatrix — 確定 removed", () => {
   });
 
   test("a project whose rows are all confirmed stays editable in an editable month", async () => {
-    const onCellClick = vi.fn();
     renderMatrix(root, {
       projects: [makeProject()],
       assignments: [
@@ -127,7 +126,7 @@ describe("MonthlyAssignmentMatrix — 確定 removed", () => {
       ],
       members: [alice, bob],
       editableMonth: true,
-      onCellClick,
+      onCellCommit: async () => {},
     });
     const cell = await waitFor(() =>
       Array.from(container.querySelectorAll<HTMLButtonElement>("tbody button")).find(
@@ -136,7 +135,7 @@ describe("MonthlyAssignmentMatrix — 確定 removed", () => {
     );
     expect(cell).toBeTruthy();
     cell?.click();
-    expect(onCellClick).toHaveBeenCalledTimes(1);
-    expect(onCellClick.mock.calls[0][0].assignment?.id).toBe(1);
+    const input = await waitFor(() => container.querySelector<HTMLInputElement>("tbody input"));
+    expect(input?.value).toBe("50");
   });
 });

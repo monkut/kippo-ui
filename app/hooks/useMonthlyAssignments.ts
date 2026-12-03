@@ -118,17 +118,15 @@ function useAssignmentsForMonth(month: string) {
   // `refresh` is stable across renders for the same month so callers can pass it
   // straight into `useProjectAssignmentMutations` without re-wrapping each cycle.
   // It always reflects the current `month`, never a stale closure (mutations are
-  // initiated after the month has settled).
+  // initiated after the month has settled). It leaves `isLoading` alone: the route swaps the matrix
+  // for a loading panel while loading, which would reset its sort and scroll after every save.
   const refresh = useCallback(async () => {
-    setIsLoading(true);
     try {
       const data = await fetchAllMonthlyAssignments({ month });
       setAssignments(data.filter((a) => !isExcludedUsername(a.user_username)));
       setError("");
     } catch {
       setError(FETCH_ERROR);
-    } finally {
-      setIsLoading(false);
     }
   }, [month]);
 

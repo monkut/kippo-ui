@@ -104,7 +104,7 @@ export type MonthlyMatrixUser = {
 export type MonthlyMatrixRow = {
   project: KippoProject;
   cells: Map<string, CellState>; // user_id → cell
-  rowTotal: number; // Σ percentages across users (legacy; kept for callers that still need it)
+  rowTotal: number; // Σ percentages across users — the 月合計 (%) column (kiconiaworks/kippo#86)
   /** Σ (cell.percentage / 100 × user.available_work_days) — month-scaled effort in person-days.
    * Null when no contributing cell has a known available_work_days. */
   rowEffortDays: number | null;
@@ -131,29 +131,61 @@ export type MonthlyAssignmentMatrixProps = {
    * false, cells render as read-only `<span>`s with a `過去月のためロック` tooltip,
    * matching the pre-#22 behavior. Default: false (read-only). */
   editableMonth?: boolean;
-  /** Click handler installed on each filled cell when `editableMonth` is true; opens
-   * `EditAssignmentModal`. Empty cells are not clickable — participants are added on
-   * the project page (kiconiaworks/kippo#73). */
-  onCellClick?: (args: {
-    project: KippoProject;
-    user: MonthlyMatrixUser;
-    assignment: ProjectMonthlyAssignment;
-  }) => void;
+  /** Saves an inline cell edit (kiconiaworks/kippo#86). When set and `editableMonth` is true,
+   * every cell (filled or empty) turns into a % input on click; Enter / blur commits, Escape
+   * cancels. The route decides what the commit does (update, delete, add). */
+  onCellCommit?: (args: MatrixCellCommitArgs) => Promise<void>;
+  /** A save is in flight: cells don't start a new edit. */
+  isSaving?: boolean;
 };
 
+/** An inline cell edit to save. `assignment` is the cell's saved row (null for an empty cell);
+ * `percentage` is the entered value, null when the input was cleared. */
+export type MatrixCellCommitArgs = {
+  project: KippoProject;
+  user: MonthlyMatrixUser;
+  assignment: ProjectMonthlyAssignment | null;
+  percentage: number | null;
+};
+
+/** The cell being edited inline and its unsaved %, overlaid on the month's rows so the
+ * ユーザー月合計 and 月合計 (%) totals follow the input. */
+export type CellDraft = {
+  projectId: string;
+  userId: string;
+  /** The column's name, carried on the overlay row: the user may have no other row this month. */
+  userDisplayName: string;
+  percentage: number;
+};
+
+/** The month's rows with `draft` applied: the cell's rows replaced by one row at the draft %
+ * (none when the draft is 0). Only project / user / user_display_name / percentage of the overlay row
+ * are read. */
+export function applyCellDraft(
+  assignments: ProjectMonthlyAssignment[],
+  draft: CellDraft | null,
+): ProjectMonthlyAssignment[] {
+  if (!draft) return assignments;
+  const rest = assignments.filter(
+    (a) => !(a.project === draft.projectId && a.user === draft.userId),
+  );
+  if (draft.percentage <= 0) return rest;
+  const overlay = {
+    project: draft.projectId,
+    user: draft.userId,
+    user_display_name: draft.userDisplayName,
+    percentage: draft.percentage,
+  } as ProjectMonthlyAssignment;
+  return [...rest, overlay];
+}
+
 /** User-selectable sort keys for the monthly assignment matrix column headers. */
-export type SortKey =
-  | "id"
-  | "customer_name"
-  | "name"
-  | "start_date"
-  | "target_date"
-  | "rowEffortDays";
+export type SortKey = "id" | "customer_name" | "name" | "start_date" | "target_date" | "rowTotal";
 
 export type SortConfig = { key: SortKey; dir: "asc" | "desc" };
 
 function sortValueFor(row: MonthlyMatrixRow, key: SortKey): string | number | null {
-  if (key === "rowEffortDays") return row.rowEffortDays;
+  if (key === "rowTotal") return row.rowTotal;
   return row.project[key] ?? null;
 }
 
