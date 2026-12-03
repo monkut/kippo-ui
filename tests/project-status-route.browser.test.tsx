@@ -21,20 +21,35 @@ vi.mock("react-router", () => ({
 }));
 vi.mock("~/lib/auth-context", () => ({ useAuth: () => auth.state }));
 
-const data = vi.hoisted(() => ({ projects: [] as unknown[] }));
+const data = vi.hoisted(() => ({
+  projects: [] as unknown[],
+  // the order the mount starts its requests in (kiconiaworks/kippo#91)
+  started: [] as string[],
+  // when set, fetchActiveProjects waits for this promise
+  projectsGate: null as Promise<void> | null,
+}));
 vi.mock("~/lib/active-projects", () => ({
-  fetchActiveProjects: () => Promise.resolve(data.projects),
+  fetchActiveProjects: async () => {
+    data.started.push("projects");
+    if (data.projectsGate) await data.projectsGate;
+    return data.projects;
+  },
 }));
 // The route fetches infra costs on mount; stub it out so the test stays offline.
 vi.mock("~/components/infra-cost-display", () => ({
-  fetchMonthlyCostsByProject: () => Promise.resolve({}),
+  fetchMonthlyCostSummaryByProject: () => {
+    data.started.push("costs");
+    return Promise.resolve({});
+  },
   InfraCostDisplay: () => null,
 }));
 // Organizations carry the listener URL + key (kiconiaworks/kippo#66); empty by default.
 const orgs = vi.hoisted(() => ({ organizations: [] as unknown[] }));
 vi.mock("~/lib/api/generated/organizations/organizations", () => ({
-  organizationsList: () =>
-    Promise.resolve({ status: 200, data: { organizations: orgs.organizations } }),
+  organizationsList: () => {
+    data.started.push("organizations");
+    return Promise.resolve({ status: 200, data: { organizations: orgs.organizations } });
+  },
 }));
 
 import {
@@ -81,6 +96,8 @@ describe("project-status route", () => {
   beforeEach(() => {
     auth.state = { user: null, isLoading: true };
     data.projects = [contractedProject];
+    data.started = [];
+    data.projectsGate = null;
     orgs.organizations = [];
     container = document.createElement("div");
     document.body.appendChild(container);
@@ -105,6 +122,24 @@ describe("project-status route", () => {
 
     expect(container.textContent).toContain("契約プロジェクト");
     expect(container.textContent).not.toContain("読み込み中");
+  });
+
+  test("starts the costs and organizations requests without waiting for the projects (kippo#91)", async () => {
+    let releaseProjects!: () => void;
+    data.projectsGate = new Promise<void>((resolve) => {
+      releaseProjects = resolve;
+    });
+    auth.state = { user: { username: "me" }, isLoading: false };
+    root.render(<ProjectStatus />);
+    await flush();
+
+    // the projects request is still pending
+    expect(data.started.sort()).toEqual(["costs", "organizations", "projects"]);
+    expect(container.textContent).toContain("読み込み中");
+
+    releaseProjects();
+    await flush();
+    expect(container.textContent).toContain("契約プロジェクト");
   });
 
   test("renders the ActiveKippoProjectAdmin parity columns on the slide", async () => {
