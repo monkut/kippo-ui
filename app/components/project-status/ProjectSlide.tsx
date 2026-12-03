@@ -1,4 +1,4 @@
-import { InfraCostDisplay, type ProjectMonthlyCost } from "~/components/infra-cost-display";
+import { InfraCostDisplay, type ProjectMonthlyCostSummary } from "~/components/infra-cost-display";
 import type { KippoProject } from "~/lib/api/generated";
 import { BILLING_TYPE_LABELS } from "~/lib/billing-report";
 import { formatDisplayDate } from "~/lib/dates";
@@ -22,7 +22,7 @@ export function githubProjectLabel(url: string): string {
 
 interface ProjectSlideProps {
   project: KippoProject;
-  monthlyCosts: ProjectMonthlyCost[] | undefined;
+  monthlyCosts: ProjectMonthlyCostSummary[] | undefined;
 }
 
 export function ProjectSlide({ project, monthlyCosts }: ProjectSlideProps) {

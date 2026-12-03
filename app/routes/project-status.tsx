@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  fetchMonthlyCostsByProject,
-  type ProjectMonthlyCost,
+  fetchMonthlyCostSummaryByProject,
+  type ProjectMonthlyCostSummary,
 } from "~/components/infra-cost-display";
 import { Layout } from "~/components/layout";
 import {
@@ -35,7 +35,7 @@ export default function ProjectStatus() {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState("");
   const [monthlyCostsByProject, setMonthlyCostsByProject] = useState<
-    Record<string, ProjectMonthlyCost[]>
+    Record<string, ProjectMonthlyCostSummary[]>
   >({});
   // organization id → listener config (kippo#66); empty when no organization has a listener.
   const [listenerConfigs, setListenerConfigs] = useState<Record<string, ListenerConfig>>({});
@@ -51,12 +51,13 @@ export default function ProjectStatus() {
   const loadProjects = async () => {
     setIsLoading(true);
     setError("");
+    // Costs and listener configs do not depend on the project list: start all three together (kippo#91).
+    loadMonthlyCosts();
+    loadListenerConfigs();
     try {
       // Rows, filters and ordering all mirror ActiveKippoProjectAdmin — see active-projects.ts.
       const filteredProjects = await fetchActiveProjects();
       setProjects(filteredProjects);
-      loadMonthlyCosts();
-      loadListenerConfigs();
     } catch (err) {
       console.error("Failed to load projects:", err);
       setError("プロジェクトの読み込みに失敗しました");
@@ -76,7 +77,7 @@ export default function ProjectStatus() {
   };
 
   const loadMonthlyCosts = async () => {
-    setMonthlyCostsByProject(await fetchMonthlyCostsByProject());
+    setMonthlyCostsByProject(await fetchMonthlyCostSummaryByProject());
   };
 
   const currentProject = useMemo(() => {

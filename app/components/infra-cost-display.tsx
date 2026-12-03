@@ -1,39 +1,34 @@
 import { useState } from "react";
-import { monthlyCostsList, type ProjectMonthlyCost } from "~/lib/api/generated";
-import { readList } from "~/lib/api/read-list";
+import { monthlyCostsSummaryList, type ProjectMonthlyCostSummary } from "~/lib/api/generated";
 
-export type { ProjectMonthlyCost };
-
-// The API caps page_size at 200 (kippo: commons.pagination.CustomPageNumberPagination).
-const MAX_PAGE_SIZE = 200;
+export type { ProjectMonthlyCostSummary };
 
 /**
- * project id → that project's monthly cost rows, for every project the user can see.
+ * project id → that project's cost per month and currency, summed over services by the API.
  *
- * One request per page of rows, however many projects there are: a request per project made
- * the project-status mount fan out to one call per slide (kiconiaworks/kippo#82). Costs are
- * optional on the slide, so a failed page keeps the rows already read.
+ * One request for every project the user can see: a request per project made the project-status
+ * mount fan out to one call per slide (kiconiaworks/kippo#82), and the row list it replaced
+ * carried every service row with its itemized_cost (kiconiaworks/kippo#91). Costs are optional on
+ * the slide, so a failed request leaves every slide without them.
  */
-export async function fetchMonthlyCostsByProject(): Promise<Record<string, ProjectMonthlyCost[]>> {
-  const costsByProject: Record<string, ProjectMonthlyCost[]> = {};
-  let page = 1;
-  while (true) {
-    try {
-      const resp = await monthlyCostsList({ page, page_size: MAX_PAGE_SIZE });
-      for (const row of readList<ProjectMonthlyCost>(resp.data)) {
-        (costsByProject[row.project] ??= []).push(row);
-      }
-      if (!resp.data?.next) break;
-      page += 1;
-    } catch {
-      break;
+export async function fetchMonthlyCostSummaryByProject(): Promise<
+  Record<string, ProjectMonthlyCostSummary[]>
+> {
+  const costsByProject: Record<string, ProjectMonthlyCostSummary[]> = {};
+  try {
+    const resp = await monthlyCostsSummaryList();
+    if (resp.status !== 200) return costsByProject;
+    for (const row of resp.data) {
+      (costsByProject[row.project] ??= []).push(row);
     }
+  } catch {
+    // costs are optional on the slide
   }
   return costsByProject;
 }
 
 interface InfraCostDisplayProps {
-  costs: ProjectMonthlyCost[] | undefined;
+  costs: ProjectMonthlyCostSummary[] | undefined;
 }
 
 function formatCurrency(amount: number, currency: string) {
@@ -53,11 +48,10 @@ interface CostPoint {
   total: number;
 }
 
-function aggregateMonthTotals(costs: ProjectMonthlyCost[]): CostPoint[] {
+function aggregateMonthTotals(costs: ProjectMonthlyCostSummary[]): CostPoint[] {
   const monthTotals = new Map<string, number>();
   for (const row of costs) {
-    if (!row.month) continue;
-    monthTotals.set(row.month, (monthTotals.get(row.month) ?? 0) + Number(row.cost));
+    monthTotals.set(row.month, (monthTotals.get(row.month) ?? 0) + row.total);
   }
   return Array.from(monthTotals.entries())
     .map(([month, total]) => ({ month, total }))
