@@ -175,7 +175,7 @@ describe("MonthlyAssignmentMatrix — #21 F5: hideUnassigned filter", () => {
   });
 });
 
-describe("MonthlyAssignmentMatrix — 月合計 (%) breakdown tooltip on the value", () => {
+describe("MonthlyAssignmentMatrix — 合計 (%) breakdown tooltip on the value", () => {
   let container: HTMLDivElement;
   let root: ReturnType<typeof createRoot>;
 
@@ -193,7 +193,7 @@ describe("MonthlyAssignmentMatrix — 月合計 (%) breakdown tooltip on the val
   // Regression: the staff-days breakdown must live on the hovered value (the
   // status-view link), not only on the <td>. Otherwise the link's own title
   // shadows it and the breakdown never surfaces on mouse-over.
-  test("the 月合計 link's title carries the staff-days breakdown + the click hint", async () => {
+  test("the 合計 link's title carries the staff-days breakdown + the click hint", async () => {
     const project = makeProject({
       allocated_staff_days: 14,
       // current_effort_hours(80) * allocated_staff_days(14) / allocated_effort_hours(112) = 10 spent
@@ -218,6 +218,72 @@ describe("MonthlyAssignmentMatrix — 月合計 (%) breakdown tooltip on the val
     expect(title).toContain("Spent Project Staff Days: 10");
     // still tells the user the value is clickable
     expect(title).toContain("プロジェクトステータス");
+  });
+});
+
+describe("MonthlyAssignmentMatrix — 顧客 and プロジェクト名 cells", () => {
+  let container: HTMLDivElement;
+  let root: ReturnType<typeof createRoot>;
+
+  beforeEach(() => {
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+  });
+
+  afterEach(() => {
+    root.unmount();
+    container.remove();
+  });
+
+  const render = (over: Partial<KippoProject>) =>
+    renderMatrix(root, {
+      projects: [makeProject({ id: "3f2a-uuid", customer_name: "Acme", ...over })],
+      assignments: [makeAssignment({ project: "3f2a-uuid" })],
+      members: [makeMember({})],
+    });
+
+  test("no プロジェクトID column; the customer name shows the ID on hover and copies it on click", async () => {
+    const copied: string[] = [];
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: async (text: string) => void copied.push(text) },
+      configurable: true,
+    });
+    render({});
+
+    const customer = await waitFor(() =>
+      Array.from(container.querySelectorAll<HTMLButtonElement>("td button")).find(
+        (b) => b.textContent === "Acme",
+      ),
+    );
+    expect(container.querySelector("thead")?.textContent).not.toContain("プロジェクトID");
+    expect(customer?.getAttribute("title")).toContain("3f2a-uuid");
+
+    customer?.click();
+    expect(await waitFor(() => copied[0])).toBe("3f2a-uuid");
+    expect(await waitFor(() => customer?.getAttribute("title")?.includes("コピーしました"))).toBe(
+      true,
+    );
+  });
+
+  test("a name over 25 characters is cut with ... and its full text is in the title", async () => {
+    const name = "A very long project name over the limit";
+    render({ name });
+
+    const link = await waitFor(() =>
+      container.querySelector<HTMLAnchorElement>('a[href="/projects/3f2a-uuid/assignments"]'),
+    );
+    expect(link?.textContent).toBe(`${name.slice(0, 25)}...`);
+    expect(link?.getAttribute("title")).toContain(name);
+  });
+
+  test("a short name is shown whole", async () => {
+    render({ name: "Short" });
+
+    const link = await waitFor(() =>
+      container.querySelector<HTMLAnchorElement>('a[href="/projects/3f2a-uuid/assignments"]'),
+    );
+    expect(link?.textContent).toBe("Short");
   });
 });
 
