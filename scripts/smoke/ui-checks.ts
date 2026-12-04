@@ -14,10 +14,14 @@ import {
   type Check,
   errorMessage,
   evaluateRoute,
+  everyCallHas,
+  exactlyOne,
   isApiRequest,
   isSafeRequest,
   median,
   type NetworkRow,
+  noCallTo,
+  type RequestRule,
   type RouteObservation,
   routeLabel,
   slideshowProblems,
@@ -34,6 +38,8 @@ interface UiRoute {
   path: string;
   mustContain: string[];
   maxApiRequests?: number;
+  /** Request patterns this route's mount must show, on top of EVERY_ROUTE_RULES. */
+  requestRules?: RequestRule[];
   /** Extra read-only interaction after the mount; returns problems. */
   interact?: (page: Page, discovered: Discovered) => Promise<string[]>;
 }
@@ -49,6 +55,26 @@ const SLIDE_CHANGE_TIMEOUT_MS = 2_000;
 const SIGN_IN_PATH = `${UI_PREFIX}/smoke-sign-in`;
 /** app/lib/listener.ts: the per-browser switch that stops project-status posting its focus. */
 const LISTENER_FOCUS_SYNC_STORAGE_KEY = "listenerFocusSync";
+
+const PAGE_SIZE = String(200);
+
+/** Every mount: the session comes from the stored JWT (kippo#88). */
+const EVERY_ROUTE_RULES: RequestRule[] = [
+  { expect: "no /api/token/from-session/ (kippo#88)", holds: noCallTo("/api/token/from-session/") },
+  { expect: "one /api/auth/me/ (kippo#88)", holds: exactlyOne("/api/auth/me/") },
+];
+
+const WEEKLY_EFFORT_RULES: RequestRule[] = [
+  {
+    expect: "one /api/projects/summary/ with open_on_or_after and page_size=200 (kippo#89)",
+    holds: exactlyOne("/api/projects/summary/", { open_on_or_after: true, page_size: PAGE_SIZE }),
+  },
+  { expect: "no /api/projects/ list request (kippo#89)", holds: noCallTo("/api/projects/") },
+  {
+    expect: "every /api/monthly-assignments/ request has user_username (kippo#90)",
+    holds: everyCallHas("/api/monthly-assignments/", { user_username: true }),
+  },
+];
 
 /** Step through the project-status slideshow; every slide must be a project the API returned. */
 async function walkSlides(page: Page, discovered: Discovered): Promise<string[]> {
@@ -73,13 +99,62 @@ async function walkSlides(page: Page, discovered: Discovered): Promise<string[]>
 
 export function buildRoutes(discovered: Discovered): UiRoute[] {
   const routes: UiRoute[] = [
-    { path: "", mustContain: ["週間稼働量"] },
+    { path: "", mustContain: ["週間稼働量"], requestRules: WEEKLY_EFFORT_RULES },
     { path: "customers", mustContain: ["顧客一覧"] },
-    { path: "projects", mustContain: ["プロジェクト一覧"] },
-    { path: "project-assignments", mustContain: ["月別プロジェクト割当"] },
-    { path: "my-assignments", mustContain: ["自分の割当"] },
-    { path: "project-status", mustContain: ["プロジェクト状況"], interact: walkSlides },
-    { path: "weekly-effort", mustContain: ["週間稼働量"] },
+    {
+      path: "projects",
+      mustContain: ["プロジェクト一覧"],
+      requestRules: [
+        {
+          expect: "one /api/projects/ with is_active=true and page_size=200 (kippo#92)",
+          holds: exactlyOne("/api/projects/", { is_active: "true", page_size: PAGE_SIZE }),
+        },
+      ],
+    },
+    {
+      path: "project-assignments",
+      mustContain: ["月別プロジェクト割当"],
+      requestRules: [
+        {
+          expect: "one /api/projects/ with page_size=200 (kippo#89)",
+          holds: exactlyOne("/api/projects/", { page_size: PAGE_SIZE }),
+        },
+      ],
+    },
+    {
+      path: "my-assignments",
+      mustContain: ["自分の割当"],
+      requestRules: [
+        {
+          expect:
+            "every /api/monthly-assignments/ request has user_username and page_size=200 (kippo#90)",
+          holds: everyCallHas("/api/monthly-assignments/", {
+            user_username: true,
+            page_size: PAGE_SIZE,
+          }),
+        },
+        {
+          expect: "no /api/projects/{id}/ request (kippo#90)",
+          holds: noCallTo(/^\/api\/projects\/[0-9a-f-]{36}\/$/),
+        },
+      ],
+    },
+    {
+      path: "project-status",
+      mustContain: ["プロジェクト状況"],
+      interact: walkSlides,
+      requestRules: [
+        {
+          expect: "one /api/monthly-costs/summary/ (kippo#91)",
+          holds: exactlyOne("/api/monthly-costs/summary/"),
+        },
+        {
+          expect: "no /api/monthly-costs/ row request (kippo#91)",
+          holds: noCallTo("/api/monthly-costs/"),
+        },
+      ],
+    },
+    { path: "weekly-effort", mustContain: ["週間稼働量"], requestRules: WEEKLY_EFFORT_RULES },
     { path: "weekly-effort/yearly", mustContain: ["年間稼働実績"] },
     { path: "billing", mustContain: ["プロジェクト請求一覧"] },
   ];
@@ -216,6 +291,7 @@ async function mountRoute(
   const { problems, warnings } = evaluateRoute(observation, {
     mustContain: route.mustContain,
     maxApiRequests: route.maxApiRequests ?? DEFAULT_MAX_API_REQUESTS,
+    requestRules: [...EVERY_ROUTE_RULES, ...(route.requestRules ?? [])],
   });
   problems.push(...extraProblems);
   const api = observation.network.filter(isApiRequest);

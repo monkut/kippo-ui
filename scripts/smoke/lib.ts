@@ -31,9 +31,23 @@ export interface RouteObservation {
   blockedWrites: string[];
 }
 
+/** One API request as a request rule sees it: the path from `/api/` on, and the query. */
+export interface ApiCall {
+  path: string;
+  params: URLSearchParams;
+}
+
+/** A request pattern a route's mount must show; a rule that does not hold fails the route. */
+export interface RequestRule {
+  /** What the route must do, named in the failure. */
+  expect: string;
+  holds: (calls: ApiCall[]) => boolean;
+}
+
 export interface RouteExpectation {
   mustContain: string[];
   maxApiRequests: number;
+  requestRules?: RequestRule[];
 }
 
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
@@ -70,6 +84,54 @@ export function isExpectedFailure(row: NetworkRow): boolean {
 }
 
 export const isApiRequest = (row: NetworkRow) => pathOf(row.url).includes("/api/");
+
+/** The API requests of a mount, stage prefix dropped (`/prod/api/x/` → `/api/x/`). */
+export function apiCalls(network: NetworkRow[]): ApiCall[] {
+  return network.filter(isApiRequest).map((row) => {
+    const url = new URL(row.url);
+    return { path: url.pathname.slice(url.pathname.indexOf("/api/")), params: url.searchParams };
+  });
+}
+
+/** Rule: exactly one call to `path`, and that call has `params` (see `callsTo`). */
+export const exactlyOne = (
+  path: string,
+  params: Record<string, string | true> = {},
+): RequestRule["holds"] => {
+  return (calls) => callsTo(calls, path).length === 1 && callsTo(calls, path, params).length === 1;
+};
+
+/** Rule: at least one call to `path`, and every call has `params`. */
+export const everyCallHas = (
+  path: string,
+  params: Record<string, string | true>,
+): RequestRule["holds"] => {
+  return (calls) => {
+    const all = callsTo(calls, path);
+    return all.length > 0 && callsTo(all, path, params).length === all.length;
+  };
+};
+
+/** Rule: no call whose path matches. */
+export const noCallTo =
+  (path: string | RegExp): RequestRule["holds"] =>
+  (calls) =>
+    !calls.some((call) => (typeof path === "string" ? call.path === path : path.test(call.path)));
+
+/** Calls to `path` whose query has every `params` entry (`true`: present with any value). */
+export function callsTo(
+  calls: ApiCall[],
+  path: string,
+  params: Record<string, string | true> = {},
+): ApiCall[] {
+  return calls.filter(
+    (call) =>
+      call.path === path &&
+      Object.entries(params).every(([name, value]) =>
+        value === true ? call.params.has(name) : call.params.get(name) === value,
+      ),
+  );
+}
 
 function isFailedRequest(row: NetworkRow): boolean {
   if (isExpectedFailure(row)) return false;
@@ -122,7 +184,11 @@ export function evaluateRoute(
     problems.push(`${pageErrors.length} uncaught error(s): ${listed(pageErrors)}`);
   }
 
-  const apiRequests = network.filter(isApiRequest).length;
+  const calls = apiCalls(network);
+  const broken = (expectation.requestRules ?? []).filter((rule) => !rule.holds(calls));
+  for (const rule of broken) problems.push(`request rule: ${rule.expect}`);
+
+  const apiRequests = calls.length;
   if (apiRequests > expectation.maxApiRequests) {
     warnings.push(`${apiRequests} API requests (budget ${expectation.maxApiRequests})`);
   }
