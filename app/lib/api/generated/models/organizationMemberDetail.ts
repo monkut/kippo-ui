@@ -27,6 +27,7 @@ export interface OrganizationMemberDetail {
   github_login: string;
   is_developer: boolean;
   is_project_manager: boolean;
+  is_intern: boolean;
   slack_username: string;
   slack_user_id: string;
   slack_image_url: string;
