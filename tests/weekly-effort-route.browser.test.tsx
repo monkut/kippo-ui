@@ -22,7 +22,11 @@ vi.mock("react-router", () => ({
   useLocation: () => ({ pathname: "/weekly-effort" }),
   Link: ({ children }: { children: unknown }) => children,
 }));
-vi.mock("~/lib/auth-context", () => ({ useAuth: () => auth.state }));
+// readStoredUsername stays real: the route reads the stored token and username (kippo#98).
+vi.mock("~/lib/auth-context", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("~/lib/auth-context")>()),
+  useAuth: () => auth.state,
+}));
 
 // Mutable hook return — the route reads many fields; empty/no-op defaults render the
 // full-form variant without touching the network. Tests flip `hook.state` per case.
@@ -54,7 +58,14 @@ const hook = vi.hoisted(() => {
   } as unknown as UseWeeklyEffortReturn;
   return { base, state: base };
 });
-vi.mock("~/hooks/useWeeklyEffort", () => ({ useWeeklyEffort: () => hook.state }));
+// Records the username each render loads data for.
+const loadedFor = vi.hoisted(() => ({ usernames: [] as (string | undefined)[] }));
+vi.mock("~/hooks/useWeeklyEffort", () => ({
+  useWeeklyEffort: (username: string | undefined) => {
+    loadedFor.usernames.push(username);
+    return hook.state;
+  },
+}));
 
 import WeeklyEffort from "../app/routes/weekly-effort";
 
@@ -95,6 +106,8 @@ describe("WeeklyEffort route", () => {
   beforeEach(() => {
     auth.state = { user: null, isLoading: true };
     hook.state = hook.base;
+    loadedFor.usernames = [];
+    localStorage.clear();
     container = document.createElement("div");
     document.body.appendChild(container);
     root = createRoot(container);
@@ -103,6 +116,7 @@ describe("WeeklyEffort route", () => {
   afterEach(() => {
     root.unmount();
     container.remove();
+    localStorage.clear();
   });
 
   test("renders through loading → authenticated without a hooks-order crash", async () => {
@@ -144,4 +158,55 @@ describe("WeeklyEffort route", () => {
     expect(container.textContent).toContain("申請理由");
     expect(container.querySelector("#unlock-reason")).not.toBeNull();
   });
+
+  test("loads data for the stored user while auth/me is answering (kippo#98)", async () => {
+    localStorage.setItem("authToken", jwt(3600));
+    localStorage.setItem("username", "me");
+
+    root.render(<WeeklyEffort />);
+    await flush();
+    expect(container.textContent).toContain("読み込み中");
+    expect(loadedFor.usernames[0]).toBe("me");
+
+    auth.state = { user: { username: "me" }, isLoading: false };
+    root.render(<WeeklyEffort />);
+    await flush();
+    expect(new Set(loadedFor.usernames)).toEqual(new Set(["me"]));
+  });
+
+  test("an expired stored token waits for auth/me", async () => {
+    localStorage.setItem("authToken", jwt(-60));
+    localStorage.setItem("username", "me");
+
+    root.render(<WeeklyEffort />);
+    await flush();
+    expect(new Set(loadedFor.usernames)).toEqual(new Set([undefined]));
+
+    auth.state = { user: { username: "me" }, isLoading: false };
+    root.render(<WeeklyEffort />);
+    await flush();
+    expect(loadedFor.usernames.at(-1)).toBe("me");
+  });
+
+  test("the user auth/me returns replaces the stored one", async () => {
+    localStorage.setItem("authToken", jwt(3600));
+    localStorage.setItem("username", "stale");
+
+    root.render(<WeeklyEffort />);
+    await flush();
+    expect(loadedFor.usernames[0]).toBe("stale");
+
+    auth.state = { user: { username: "me" }, isLoading: false };
+    root.render(<WeeklyEffort />);
+    await flush();
+    expect(loadedFor.usernames.at(-1)).toBe("me");
+  });
 });
+
+/** A JWT-shaped token whose exp claim is `secondsFromNow` away. Only the payload is read client-side. */
+function jwt(secondsFromNow: number): string {
+  const encode = (value: object) =>
+    btoa(JSON.stringify(value)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  const exp = Math.floor(Date.now() / 1000) + secondsFromNow;
+  return `${encode({ alg: "HS256", typ: "JWT" })}.${encode({ exp, user_id: 1 })}.signature`;
+}

@@ -34,7 +34,7 @@ export function useMonthlyEffort(
   const [monthlyAssignments, setMonthlyAssignments] = useState<ProjectMonthlyAssignment[]>([]);
   const [monthUserEntries, setMonthUserEntries] = useState<ProjectWeeklyEffort[]>([]);
 
-  // Month (YYYY-MM) whose monthly data was last applied, and a monotonic request id.
+  // `username|YYYY-MM` whose monthly data was last applied, and a monotonic request id.
   // The ref keeps same-month week navigation a no-op; the seq counter ensures a slow
   // earlier-month response cannot overwrite a newer one (last request wins).
   const lastFetchedAssignmentMonthRef = useRef<string | null>(null);
@@ -63,7 +63,7 @@ export function useMonthlyEffort(
       if (requestId !== monthlyRequestSeqRef.current) return;
       setMonthlyAssignments([...assignments].sort((a, b) => b.percentage - a.percentage));
       setMonthUserEntries(readList<ProjectWeeklyEffort>(monthEffortRes.data));
-      lastFetchedAssignmentMonthRef.current = weekStartDate.substring(0, 7);
+      lastFetchedAssignmentMonthRef.current = `${user}|${weekStartDate.substring(0, 7)}`;
     } catch {
       // Keep previously loaded monthly data on failure
     }
@@ -72,7 +72,8 @@ export function useMonthlyEffort(
   // Fetch on mount and only when the selected week crosses into a new month.
   useEffect(() => {
     if (!enabled || !weekStart) return;
-    if (lastFetchedAssignmentMonthRef.current === weekStart.substring(0, 7)) return;
+    if (lastFetchedAssignmentMonthRef.current === `${username}|${weekStart.substring(0, 7)}`)
+      return;
     fetchMonthlyData(weekStart, username);
   }, [enabled, weekStart, username, fetchMonthlyData]);
 

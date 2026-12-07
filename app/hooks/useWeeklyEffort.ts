@@ -11,10 +11,6 @@ import { useWeekEntries } from "~/hooks/useWeekEntries";
 import { useMonthlyEffort } from "~/hooks/useMonthlyEffort";
 import { useMonthHolidays } from "~/hooks/useMonthHolidays";
 
-type AuthUser = {
-  username: string;
-};
-
 export type UseWeeklyEffortReturn = {
   isLoading: boolean;
   isSubmitting: boolean;
@@ -49,12 +45,17 @@ export type UseWeeklyEffortReturn = {
  *  - {@link useMonthlyEffort} — target-month assignments + cumulative effort,
  *  - {@link useMonthHolidays} — month + week holidays,
  *  - {@link useWeekEntries}   — the selected week's entries, templates, and mutations.
+ *
+ * Loads nothing until `username` is set.
  */
-export function useWeeklyEffort(user: AuthUser | null, weekStart: string): UseWeeklyEffortReturn {
-  const enabled = !!user;
-  const monthly = useMonthlyEffort(weekStart, user?.username, enabled);
+export function useWeeklyEffort(
+  username: string | undefined,
+  weekStart: string,
+): UseWeeklyEffortReturn {
+  const enabled = !!username;
+  const monthly = useMonthlyEffort(weekStart, username, enabled);
   const holidays = useMonthHolidays(weekStart, enabled);
-  const week = useWeekEntries(user, weekStart, monthly.refresh);
+  const week = useWeekEntries(username, weekStart, monthly.refresh);
 
   const refreshAfterHolidayChange = useCallback(
     async (currentWeekStart: string) => {
