@@ -1776,6 +1776,11 @@ paths:
           type: boolean
         description: Filter to developers only.
       - in: query
+        name: is_intern
+        schema:
+          type: boolean
+        description: 'true: interns only; false: non-interns only; omit for all.'
+      - in: query
         name: is_project_manager
         schema:
           type: boolean
@@ -10076,6 +10081,8 @@ components:
           type: boolean
         is_project_manager:
           type: boolean
+        is_intern:
+          type: boolean
         slack_username:
           type: string
         slack_user_id:
@@ -10103,6 +10110,7 @@ components:
       - first_name
       - github_login
       - is_developer
+      - is_intern
       - is_project_manager
       - last_name
       - slack_image_url

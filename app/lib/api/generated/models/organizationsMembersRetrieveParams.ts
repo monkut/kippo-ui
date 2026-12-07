@@ -16,6 +16,10 @@ include_inactive?: boolean;
  */
 is_developer?: boolean;
 /**
+ * true: interns only; false: non-interns only; omit for all.
+ */
+is_intern?: boolean;
+/**
  * Filter to project managers only.
  */
 is_project_manager?: boolean;

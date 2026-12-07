@@ -49,6 +49,7 @@ function makeMember(overrides: Partial<OrganizationMemberDetail> = {}): Organiza
     github_login: "alice-gh",
     is_developer: true,
     is_project_manager: false,
+    is_intern: false,
     slack_username: "",
     slack_user_id: "",
     slack_image_url: "",
