@@ -19,10 +19,6 @@ import {
   twoWeekWindow,
 } from "~/components/weekly-effort/utils";
 
-type AuthUser = {
-  username: string;
-};
-
 // The API caps page_size at 200 (kippo: commons.pagination.CustomPageNumberPagination).
 const MAX_PAGE_SIZE = 200;
 
@@ -78,7 +74,7 @@ export type UseWeekEntriesReturn = {
  * totals owned by {@link useMonthlyEffort}.
  */
 export function useWeekEntries(
-  user: AuthUser | null,
+  username: string | undefined,
   weekStart: string,
   refreshMonth: (weekStartDate: string) => void,
 ): UseWeekEntriesReturn {
@@ -122,7 +118,22 @@ export function useWeekEntries(
 
   // Initial load
   useEffect(() => {
-    if (!user) return;
+    if (!username) return;
+    // Set when `username` changes before this load finishes: its results are then dropped.
+    let cancelled = false;
+
+    // Expected hours and missing weeks fill a heading and a side panel: the page renders without
+    // waiting for them, so a slow answer (often a cold Lambda) does not hold it (kippo#98).
+    fetchExpectedHours(weekStart);
+    weeklyEffortMissingWeeksRetrieve()
+      .then((res) => {
+        if (!cancelled && res.status === 200 && res.data.missing_weeks) {
+          setMissingWeeks(res.data.missing_weeks);
+        }
+      })
+      .catch(() => {
+        // Failed to fetch missing weeks: the panel stays hidden
+      });
 
     const fetchData = async () => {
       setIsLoading(true);
@@ -130,26 +141,15 @@ export function useWeekEntries(
 
       try {
         const initialWindow = twoWeekWindow(weekStart);
-        const [allProjects, weeklyEffortRes, missingWeeksRes, expectedHoursRes] = await Promise.all(
-          [
-            fetchProjectsOpenSince(weekStart),
-            projectsWeeklyeffortList({
-              user_username: user.username,
-              week_start_gte: initialWindow.gte,
-              week_start_lte: initialWindow.lte,
-            }),
-            weeklyEffortMissingWeeksRetrieve().catch(() => null),
-            weeklyEffortExpectedHoursRetrieve({ week_start: weekStart }).catch(() => null),
-          ],
-        );
-
-        if (expectedHoursRes?.status === 200) {
-          setExpectedHours(expectedHoursRes.data.expected_hours ?? null);
-        }
-
-        if (missingWeeksRes?.status === 200 && missingWeeksRes.data.missing_weeks) {
-          setMissingWeeks(missingWeeksRes.data.missing_weeks);
-        }
+        const [allProjects, weeklyEffortRes] = await Promise.all([
+          fetchProjectsOpenSince(weekStart),
+          projectsWeeklyeffortList({
+            user_username: username,
+            week_start_gte: initialWindow.gte,
+            week_start_lte: initialWindow.lte,
+          }),
+        ]);
+        if (cancelled) return;
 
         const userEntries = readList<ProjectWeeklyEffort>(weeklyEffortRes.data);
         setRecentUserEntries(userEntries);
@@ -167,15 +167,19 @@ export function useWeekEntries(
               : [createEmptyEntry()],
           );
         }
+        setIsLoading(false);
       } catch {
+        if (cancelled) return;
         setError("データの取得に失敗しました");
-      } finally {
         setIsLoading(false);
       }
     };
 
     fetchData();
-  }, [user]);
+    return () => {
+      cancelled = true;
+    };
+  }, [username]);
 
   // Refetch expected hours / template entries when week_start changes
   useEffect(() => {
@@ -193,7 +197,7 @@ export function useWeekEntries(
             ? await fetchProjectsOpenSince(weekStart)
             : projects;
         const weeklyEffortRes = await projectsWeeklyeffortList({
-          user_username: user?.username,
+          user_username: username,
           week_start_gte: window.gte,
           week_start_lte: window.lte,
         });
@@ -224,7 +228,7 @@ export function useWeekEntries(
     // `projects` is set by the initial-load effect, and by this effect when the week moves before the loaded cutoff;
     // the runtime early return above still gates first invocation.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [weekStart, fetchExpectedHours, fetchProjectsOpenSince, user]);
+  }, [weekStart, fetchExpectedHours, fetchProjectsOpenSince, username]);
 
   const createEntries = useCallback(
     async (entries: FormEntry[], currentWeekStart: string): Promise<boolean> => {
@@ -268,7 +272,7 @@ export function useWeekEntries(
         const window = twoWeekWindow(currentWeekStart);
         const [weeklyEffortRes, missingWeeksRes] = await Promise.all([
           projectsWeeklyeffortList({
-            user_username: user?.username,
+            user_username: username,
             week_start_gte: window.gte,
             week_start_lte: window.lte,
           }),
@@ -293,7 +297,7 @@ export function useWeekEntries(
         setIsSubmitting(false);
       }
     },
-    [user, selectedWeekEntries, refreshMonth],
+    [username, selectedWeekEntries, refreshMonth],
   );
 
   const updateEntryHours = useCallback(
@@ -305,7 +309,7 @@ export function useWeekEntries(
 
         const window = twoWeekWindow(currentWeekStart);
         const weeklyEffortRes = await projectsWeeklyeffortList({
-          user_username: user?.username,
+          user_username: username,
           week_start_gte: window.gte,
           week_start_lte: window.lte,
         });
@@ -321,7 +325,7 @@ export function useWeekEntries(
         setIsSubmitting(false);
       }
     },
-    [user, refreshMonth],
+    [username, refreshMonth],
   );
 
   const deleteEntry = useCallback(
@@ -334,7 +338,7 @@ export function useWeekEntries(
         const window = twoWeekWindow(currentWeekStart);
         const [weeklyEffortRes, missingWeeksRes] = await Promise.all([
           projectsWeeklyeffortList({
-            user_username: user?.username,
+            user_username: username,
             week_start_gte: window.gte,
             week_start_lte: window.lte,
           }),
@@ -357,7 +361,7 @@ export function useWeekEntries(
         setIsSubmitting(false);
       }
     },
-    [user, refreshMonth],
+    [username, refreshMonth],
   );
 
   return {

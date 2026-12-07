@@ -1,6 +1,10 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { createRoot } from "react-dom/client";
 import { useWeeklyEffort } from "../app/hooks/useWeeklyEffort";
+import {
+  weeklyEffortExpectedHoursRetrieve,
+  weeklyEffortMissingWeeksRetrieve,
+} from "~/lib/api/generated/weekly-effort/weekly-effort";
 
 // Regression tests for the monthly-effort feature (PR #94 code review):
 //  - the "今月の割当" panel + auto-calc must follow the SELECTED week's month, and
@@ -103,9 +107,7 @@ function assignment(project: string, percentage: number) {
   return { id: `${project}-id`, project, project_name: project, user_username: "me", percentage };
 }
 
-// Stable reference — mirrors the real app where `user` comes from auth context and
-// does not change identity each render (the hook's mount effect depends on `user`).
-const USER = { username: "me" };
+const USER = "me";
 
 function Harness({ weekStart }: { weekStart: string }) {
   const { monthHoursByProject, monthlyAssignments } = useWeeklyEffort(USER, weekStart);
@@ -302,5 +304,72 @@ describe("useWeeklyEffort — projects open during the selected week (kippo#89)"
       await new Promise((r) => setTimeout(r, 20));
     }
     expect(container.querySelector('[data-testid="template"]')?.textContent).toBe("pa");
+  });
+});
+
+function LoadingHarness({ weekStart }: { weekStart: string }) {
+  const { isLoading, missingWeeks, expectedHours } = useWeeklyEffort(USER, weekStart);
+  return (
+    <div data-testid="loading">{JSON.stringify({ isLoading, missingWeeks, expectedHours })}</div>
+  );
+}
+
+async function waitForLoading(
+  container: HTMLElement,
+  predicate: (s: {
+    isLoading: boolean;
+    missingWeeks: string[];
+    expectedHours: number | null;
+  }) => boolean,
+  timeout = 3000,
+) {
+  const start = Date.now();
+  while (Date.now() - start < timeout) {
+    const text = container.querySelector('[data-testid="loading"]')?.textContent;
+    if (text && predicate(JSON.parse(text))) return;
+    await new Promise((r) => setTimeout(r, 20));
+  }
+  const text = container.querySelector('[data-testid="loading"]')?.textContent;
+  throw new Error(`loading predicate not met; last state = ${text}`);
+}
+
+describe("useWeeklyEffort — first load (kippo#98)", () => {
+  let container: HTMLDivElement;
+  let root: ReturnType<typeof createRoot>;
+
+  beforeEach(() => {
+    ctl.registry.clear();
+    ctl.windowEntries.length = 0;
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+  });
+
+  afterEach(() => {
+    root.unmount();
+    container.remove();
+    ctl.registry.clear();
+  });
+
+  test("the page leaves loading before missing weeks and expected hours answer", async () => {
+    let answerMissingWeeks!: (v: unknown) => void;
+    let answerExpectedHours!: (v: unknown) => void;
+    vi.mocked(weeklyEffortMissingWeeksRetrieve).mockImplementationOnce(
+      () => new Promise((r) => (answerMissingWeeks = r)) as never,
+    );
+    vi.mocked(weeklyEffortExpectedHoursRetrieve).mockImplementationOnce(
+      () => new Promise((r) => (answerExpectedHours = r)) as never,
+    );
+
+    root.render(<LoadingHarness weekStart="2026-06-01" />);
+    await waitForLoading(container, (s) => !s.isLoading);
+    await waitForLoading(container, (s) => s.missingWeeks.length === 0 && s.expectedHours === null);
+
+    answerMissingWeeks({ status: 200, data: { missing_weeks: ["2026-05-25"] } });
+    answerExpectedHours({ status: 200, data: { expected_hours: 32 } });
+    await waitForLoading(
+      container,
+      (s) => s.missingWeeks.join() === "2026-05-25" && s.expectedHours === 32,
+    );
   });
 });

@@ -50,6 +50,19 @@ export function isAccessTokenExpired(token: string, nowMs: number = Date.now()):
   return exp !== null && exp * 1000 <= nowMs + TOKEN_EXPIRY_MARGIN_MS;
 }
 
+/**
+ * The username stored with an unexpired access token, else null. A page can start loading its
+ * data with it while auth/me is still answering (kippo#98); auth/me returns that same user,
+ * because JWT authentication runs before session authentication.
+ */
+export function readStoredUsername(): string | null {
+  if (typeof window === "undefined") return null;
+  const token = localStorage.getItem("authToken");
+  const username = localStorage.getItem("username");
+  if (!token || !username || isAccessTokenExpired(token)) return null;
+  return username;
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [isLoading, setIsLoading] = useState(true);

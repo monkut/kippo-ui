@@ -11,6 +11,7 @@ import { HolidayModal } from "~/components/weekly-effort/HolidayModal";
 import { RequestUnlockModal } from "~/components/weekly-effort/RequestUnlockModal";
 import { createEmptyEntry, getPreviousWeekStartDate } from "~/components/weekly-effort/utils";
 import { formatPersonalHolidaySpan } from "~/lib/holidays";
+import { readStoredUsername } from "~/lib/auth-context";
 import type { FormEntry } from "~/components/weekly-effort/types";
 import { useWeeklyEffort } from "~/hooks/useWeeklyEffort";
 import { PageError, PageLoading } from "~/components/page-state";
@@ -21,6 +22,10 @@ export function meta() {
 
 export default function WeeklyEffort() {
   const { user, authLoading } = useAuthGate();
+  // Read once at mount. While auth/me is answering, the page data loads for the user stored
+  // with an unexpired token, which is the user auth/me returns (kippo#98).
+  const [storedUsername] = useState(readStoredUsername);
+  const dataUsername = user?.username ?? (authLoading ? (storedUsername ?? undefined) : undefined);
 
   const [weekStart, setWeekStart] = useState(getPreviousWeekStartDate());
   const [entries, setEntries] = useState<FormEntry[]>([]);
@@ -49,7 +54,7 @@ export default function WeeklyEffort() {
     updateEntryHours,
     deleteEntry,
     refreshAfterHolidayChange,
-  } = useWeeklyEffort(user, weekStart);
+  } = useWeeklyEffort(dataUsername, weekStart);
 
   // Sync template entries from hook into local form state whenever week / data changes
   useEffect(() => {
