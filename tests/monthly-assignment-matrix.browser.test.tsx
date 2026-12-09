@@ -1,4 +1,4 @@
-import { page } from "@vitest/browser/context";
+import { page, userEvent } from "@vitest/browser/context";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import React from "react";
 import { createRoot } from "react-dom/client";
@@ -198,7 +198,7 @@ describe("MonthlyAssignmentMatrix — 合計 (%) breakdown tooltip on the value"
   // Regression: the staff-days breakdown must live on the hovered value (the
   // status-view link), not only on the <td>. Otherwise the link's own title
   // shadows it and the breakdown never surfaces on mouse-over.
-  test("the 合計 link's title carries the staff-days breakdown + the click hint", async () => {
+  test("the 合計 value's hover card carries the staff-days breakdown + the click hint", async () => {
     const project = makeProject({
       allocated_staff_days: 14,
       // current_effort_hours(80) * allocated_staff_days(14) / allocated_effort_hours(112) = 10 spent
@@ -217,12 +217,16 @@ describe("MonthlyAssignmentMatrix — 合計 (%) breakdown tooltip on the value"
       container.querySelector<HTMLAnchorElement>('a[href*="/status/"]'),
     );
     expect(link).not.toBeNull();
-    const title = link?.getAttribute("title") ?? "";
-    expect(title).toContain("Monthly Staff Days: 10");
-    expect(title).toContain("Total Project Staff Days: 14");
-    expect(title).toContain("Spent Project Staff Days: 10");
+    // The breakdown is in the hover card of the value (kiconiaworks/kippo#106), not a native title.
+    await userEvent.hover(link as HTMLAnchorElement);
+    const card = await waitFor(() => document.querySelector('[role="tooltip"]'));
+    const text = card?.textContent ?? "";
+    expect(text).toContain("Monthly Staff Days: 10");
+    expect(text).toContain("Total Project Staff Days: 14");
+    expect(text).toContain("Spent Project Staff Days: 10");
     // still tells the user the value is clickable
-    expect(title).toContain("プロジェクトステータス");
+    expect(text).toContain("プロジェクトステータス");
+    await userEvent.unhover(link as HTMLAnchorElement);
   });
 });
 

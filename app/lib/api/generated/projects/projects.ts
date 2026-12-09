@@ -28,6 +28,7 @@ import type {
   PatchedKippoProjectContractRequest,
   PatchedKippoProjectRequest,
   PatchedProjectWeeklyEffortRequest,
+  ProjectEffortSeries,
   ProjectForecastResponse,
   ProjectMembersResponse,
   ProjectParticipantCreateRequest,
@@ -36,6 +37,7 @@ import type {
   ProjectWeeklyEffortRequest,
   ProjectsBillingEntriesListParams,
   ProjectsContractListParams,
+  ProjectsEffortSeriesListParams,
   ProjectsGithubRepositoriesListParams,
   ProjectsListParams,
   ProjectsParticipantsListParams,
@@ -1526,6 +1528,51 @@ export const projectsStatusCommentsRetrieve = async (projectPk: string,
     id: number, options?: RequestInit): Promise<projectsStatusCommentsRetrieveResponse> => {
 
   return customFetch<projectsStatusCommentsRetrieveResponse>(getProjectsStatusCommentsRetrieveUrl(projectPk,id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+/**
+ * Month-by-month 稼働推移 (actual vs expected) series per project for the assignments matrix, kippo#106.
+
+The list filters and scoping apply. Not paginated: one row per project, built from one
+grouped ProjectWeeklyEffort query.
+ */
+export type projectsEffortSeriesListResponse200 = {
+  data: ProjectEffortSeries[]
+  status: 200
+}
+
+export type projectsEffortSeriesListResponseSuccess = (projectsEffortSeriesListResponse200) & {
+  headers: Headers;
+};
+;
+
+export type projectsEffortSeriesListResponse = (projectsEffortSeriesListResponseSuccess)
+
+export const getProjectsEffortSeriesListUrl = (params: ProjectsEffortSeriesListParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : value.toString())
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/projects/effort-series/?${stringifiedParams}` : `/api/projects/effort-series/`
+}
+
+export const projectsEffortSeriesList = async (params: ProjectsEffortSeriesListParams, options?: RequestInit): Promise<projectsEffortSeriesListResponse> => {
+
+  return customFetch<projectsEffortSeriesListResponse>(getProjectsEffortSeriesListUrl(params),
   {
     ...options,
     method: 'GET'

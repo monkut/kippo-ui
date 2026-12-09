@@ -3,9 +3,11 @@ import { useApiQuery } from "~/hooks/useApiQuery";
 import type {
   KippoProject,
   OrganizationMemberDetail,
+  ProjectEffortSeries,
   ProjectMonthlyAssignment,
 } from "~/lib/api/generated/models";
 import { organizationsMembersRetrieve } from "~/lib/api/generated/organizations/organizations";
+import { projectsEffortSeriesList } from "~/lib/api/generated/projects/projects";
 import { fetchAllMonthlyAssignments, fetchAllProjects } from "~/lib/api/pagination";
 import {
   isExcludedUsername,
@@ -21,6 +23,9 @@ export type UseMonthlyAssignmentsState = {
   hiddenLowConfidenceCount: number;
   assignments: ProjectMonthlyAssignment[];
   members: OrganizationMemberDetail[];
+  /** 稼働推移 series per active project for the displayed month (kiconiaworks/kippo#106). Empty
+   * while loading or on failure: the matrix then shows no budget mark or graph. */
+  effortSeries: ProjectEffortSeries[];
   /** Re-fetch assignments for the displayed month. Projects + members are
    * unchanged by assignment mutations, so this only hits the assignments
    * endpoint (per #22 wiring notes). */
@@ -29,6 +34,7 @@ export type UseMonthlyAssignmentsState = {
 
 const FETCH_ERROR = "データの取得に失敗しました";
 const NO_PROJECTS: KippoProject[] = [];
+const NO_EFFORT_SERIES: ProjectEffortSeries[] = [];
 
 /** Fetch members across every organization spanning the given projects, with
  * `available_work_days` populated for the displayed month so the matrix can
@@ -62,6 +68,16 @@ function useProjects(): { projects: KippoProject[]; isLoading: boolean; error: s
     isLoading: query.isLoading,
     error: query.error ? FETCH_ERROR : "",
   };
+}
+
+/** One request for every active project's series. Optional data: it neither blocks the matrix
+ * nor reports an error. */
+function useEffortSeries(month: string): ProjectEffortSeries[] {
+  const query = useApiQuery(async () => {
+    const response = await projectsEffortSeriesList({ is_active: true, month });
+    return response.status === 200 ? response.data : NO_EFFORT_SERIES;
+  }, [month]);
+  return query.data ?? NO_EFFORT_SERIES;
 }
 
 /** Re-fetches members whenever `month` changes so `available_work_days` reflects
@@ -158,6 +174,7 @@ export function useMonthlyAssignments(month: string): UseMonthlyAssignmentsState
   const projectsState = useProjects();
   const membersState = useMembersForMonth(projectsState.projects, month);
   const assignmentsState = useAssignmentsForMonth(month);
+  const effortSeries = useEffortSeries(month);
 
   // Show every active project whose date window overlaps the displayed month —
   // start_date <= last_day_of(month) AND (target_date == null OR target_date >= first_day_of(month)).
@@ -178,6 +195,7 @@ export function useMonthlyAssignments(month: string): UseMonthlyAssignmentsState
     hiddenLowConfidenceCount,
     assignments: assignmentsState.assignments,
     members: membersState.members,
+    effortSeries,
     refresh: assignmentsState.refresh,
   };
 }

@@ -1,7 +1,12 @@
 import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
 import { HoursInput } from "~/components/weekly-effort/HoursInput";
-import type { KippoProject, ProjectMonthlyAssignment } from "~/lib/api/generated/models";
+import type {
+  KippoProject,
+  ProjectEffortSeries,
+  ProjectMonthlyAssignment,
+} from "~/lib/api/generated/models";
+import { RowTotalCell } from "./RowTotalCell";
 import {
   applyCellDraft,
   buildCellTooltip,
@@ -9,8 +14,6 @@ import {
   ASSIGNMENT_CELL,
   type CellDraft,
   type CellState,
-  formatRowTotalTooltip,
-  getProjectEffortSpentDays,
   MATRIX_CONFIDENCE_RULE,
   MAX_PERCENTAGE_PER_MONTH,
   type MatrixCellCommitArgs,
@@ -82,6 +85,8 @@ function MonthlyAssignmentMatrixImpl({
   projects,
   assignments,
   members,
+  effortSeries,
+  month,
   hideUnassigned = false,
   editableMonth = false,
   onCellCommit,
@@ -132,6 +137,11 @@ function MonthlyAssignmentMatrixImpl({
     [matrix.users, draftMatrix.userTotals, hideUnassigned, draftUserId],
   );
 
+  const seriesByProject = useMemo(
+    () => new Map((effortSeries ?? []).map((series) => [series.project, series])),
+    [effortSeries],
+  );
+
   const [sortConfig, setSortConfig] = useState<SortConfig | null>(null);
   const sortedRows = useMemo(() => {
     const draftRows = new Map(draftMatrix.rows.map((r) => [r.project.id, r]));
@@ -167,6 +177,8 @@ function MonthlyAssignmentMatrixImpl({
               <ProjectRow
                 key={row.project.id}
                 row={row}
+                series={seriesByProject.get(row.project.id)}
+                month={month}
                 users={visibleUsers}
                 cellMode={{ canEdit, locked: !editableMonth, isSaving: isSaving || editor.isBusy }}
                 editor={editor}
@@ -328,7 +340,7 @@ function HeaderRow({
         sortConfig={sortConfig}
         onSort={onSort}
         className={`py-2 px-3 min-w-[5rem] text-center whitespace-nowrap ${lockedHeaderCell(4)} ${LOCKED_BOUNDARY}`}
-        titleHint="表示月の割当 (%) の合計。セルにカーソルを合わせると人日 (Σ 割当% × 当月稼働可能日数) と予算比を表示します。"
+        titleHint="表示月の割当 (%) の合計。▲ 予定超過 / ● 予定どおり / ▼ 予定未満: 前月までの実績 + 当月割当を月末の予定工数と比較 (±5%)。値にカーソルを合わせると月別の稼働推移グラフを表示します。"
       />
       {users.map((user) => (
         <th
@@ -394,23 +406,21 @@ type CellMode = { canEdit: boolean; locked: boolean; isSaving: boolean };
 
 function ProjectRow({
   row,
+  series,
+  month,
   users,
   cellMode,
   editor,
   assignmentByCell,
 }: {
   row: MonthlyMatrixRow;
+  series: ProjectEffortSeries | undefined;
+  month: string | undefined;
   users: MonthlyMatrixUser[];
   cellMode: CellMode;
   editor: CellEditor;
   assignmentByCell: Map<string, ProjectMonthlyAssignment>;
 }) {
-  const effortSpentDays = getProjectEffortSpentDays(row.project);
-  const totalTooltip = formatRowTotalTooltip(
-    row.rowEffortDays,
-    row.project.allocated_staff_days,
-    effortSpentDays,
-  );
   return (
     <tr className="group border-b border-gray-100 last:border-0 align-top hover:bg-gray-50">
       <td className={`py-2 pr-4 whitespace-nowrap ${lockedBodyCell(0)}`}>
@@ -438,17 +448,7 @@ function ProjectRow({
       <td
         className={`py-2 px-3 text-center font-medium text-gray-700 whitespace-nowrap tabular-nums ${lockedBodyCell(4)} ${LOCKED_BOUNDARY}`}
       >
-        {row.cells.size > 0 ? (
-          <a
-            href={`${urlPrefix}/projects/project/${row.project.id}/status/`}
-            title={`${totalTooltip}\nクリックでプロジェクトステータスを開く`}
-            className="text-indigo-600 hover:text-indigo-500 hover:underline"
-          >
-            {row.rowTotal}%
-          </a>
-        ) : (
-          "—"
-        )}
+        {row.cells.size > 0 ? <RowTotalCell row={row} series={series} month={month} /> : "—"}
       </td>
       {users.map((user) => (
         <td key={user.user_id} className={`py-2 px-1 text-center ${USER_COL_CLASS}`}>

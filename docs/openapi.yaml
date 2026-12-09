@@ -3970,6 +3970,80 @@ paths:
               schema:
                 $ref: '#/components/schemas/KippoProjectStatusComment'
           description: ''
+  /api/projects/effort-series/:
+    get:
+      operationId: projects_effort_series_list
+      description: |-
+        Month-by-month 稼働推移 (actual vs expected) series per project for the assignments matrix, kippo#106.
+
+        The list filters and scoping apply. Not paginated: one row per project, built from one
+        grouped ProjectWeeklyEffort query.
+      parameters:
+      - in: query
+        name: category
+        schema:
+          type: string
+        description: Filter by category (exact match on the KippoProject.category
+          value, e.g. 'PAO')
+      - in: query
+        name: customer
+        schema:
+          type: string
+        description: Filter by customer UUID (exact match on KippoProject.customer).
+      - in: query
+        name: exclude_category
+        schema:
+          type: string
+        description: Exclude projects whose category key matches this value (e.g.
+          'non-project').
+      - in: query
+        name: is_active
+        schema:
+          type: boolean
+        description: Filter by active status (display_as_active field)
+      - in: query
+        name: month
+        schema:
+          type: string
+        description: YYYY-MM-DD; any day, snapped to the month start. The month the
+          before / month-end values refer to.
+        required: true
+      - in: query
+        name: open_on_or_after
+        schema:
+          type: string
+        description: 'YYYY-MM-DD. Only projects open on or after this date: not closed,
+          or closed on/after it (JST). E.g. a week''s start date gives every project
+          that was open during that week.'
+      - in: query
+        name: phase
+        schema:
+          type: array
+          items:
+            type: string
+        description: Filter by phase key. Repeatable — pass the parameter once per
+          phase (e.g. ?phase=verbal-order&phase=under-contract) to match the admin's
+          multi-select フェーズ filter. Unknown keys match nothing.
+      - in: query
+        name: search
+        schema:
+          type: string
+        description: Case-insensitive substring match on the project name (for name-search
+          pickers).
+      tags:
+      - projects
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ProjectEffortSeries'
+          description: ''
   /api/projects/summary/:
     get:
       operationId: projects_summary_list
@@ -12237,6 +12311,64 @@ components:
       - category
       - project
       - title
+    ProjectEffortSeries:
+      type: object
+      description: One project's month-by-month 稼働推移 series (GET /api/projects/effort-series/,
+        kippo#106). See services.progress.project_effort_series.
+      properties:
+        project:
+          type: string
+          format: uuid
+        day_workhours:
+          type: integer
+        allocated_effort_hours:
+          type: number
+          format: double
+          nullable: true
+          description: 予算工数
+        actual_hours_before_month:
+          type: number
+          format: double
+          description: Hours logged in the weeks that start before the month.
+        expected_hours_at_month_end:
+          type: number
+          format: double
+          nullable: true
+          description: 予定工数 on the last day of the month. Null with no period or budget,
+            or before the start date.
+        months:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProjectEffortSeriesMonth'
+      required:
+      - actual_hours_before_month
+      - allocated_effort_hours
+      - day_workhours
+      - expected_hours_at_month_end
+      - months
+      - project
+    ProjectEffortSeriesMonth:
+      type: object
+      properties:
+        month:
+          type: string
+          format: date
+          description: First day of the month.
+        actual_hours:
+          type: number
+          format: double
+          nullable: true
+          description: Cumulative logged hours at month end. Null for a future month.
+        expected_hours:
+          type: number
+          format: double
+          nullable: true
+          description: 予定工数 at month end. Null outside the project period or with
+            no budget.
+      required:
+      - actual_hours
+      - expected_hours
+      - month
     ProjectForecastResponse:
       type: object
       properties:
