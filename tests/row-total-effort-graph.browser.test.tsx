@@ -13,8 +13,8 @@ import type {
 } from "../app/lib/api/generated/models";
 
 // kiconiaworks/kippo#106: the 合計 (%) value carries an at / above / below mark, and its hover
-// shows the month-by-month 稼働推移 graph with the displayed month's actual hours replaced by the
-// projection (hours logged before the month + the month's assigned hours).
+// shows the month-by-month 稼働推移 graph. The displayed month's bar is the plan (hours logged
+// before the month + the month's assigned hours); the hours logged to date fill it, not stack on it.
 
 const MONTH = "2026-12-01";
 
@@ -57,9 +57,10 @@ const series: ProjectEffortSeries = {
     { month: "2026-09-01", actual_hours: 100, expected_hours: 150 },
     { month: "2026-10-01", actual_hours: 260, expected_hours: 300 },
     { month: "2026-11-01", actual_hours: 400, expected_hours: 450 },
-    { month: "2026-12-01", actual_hours: 430, expected_hours: 600 }, // logged so far: not drawn
+    { month: "2026-12-01", actual_hours: 430, expected_hours: 600 }, // 30h logged so far: inside the plan bar
     { month: "2027-01-01", actual_hours: null, expected_hours: 760 },
     { month: "2027-02-01", actual_hours: null, expected_hours: 900 },
+    { month: "2027-03-01", actual_hours: null, expected_hours: null }, // after the end date: no values
   ],
 };
 
@@ -139,19 +140,37 @@ describe("MonthlyAssignmentMatrix — 合計 (%) budget mark and hover graph (ki
     expect(card).not.toBeNull();
     expect(card?.textContent).toContain("2026年12月 稼働推移（実績 vs 予定）");
     expect(card?.textContent).toContain("予定超過");
-    expect(card?.textContent).toContain("割当後の累計 640h（当月割当 240h）");
+    expect(card?.textContent).toContain("割当後の累計 640h（当月割当 240h、うち当月実績 30h）");
     expect(card?.textContent).toContain("月末予定 600h（+6.7%）");
+    // the month alone: 240h assigned against the 150h the plan adds in December
+    const monthRow = card?.querySelector('[data-summary="month"]');
+    expect(monthRow?.textContent).toContain("当月割当 240h / 当月予定 150h（+60%）");
+    expect(monthRow?.querySelector("[data-budget-level]")?.getAttribute("data-budget-level")).toBe(
+      "above",
+    );
 
     const chart = card?.querySelector('[data-testid="effort-trend-chart"]');
-    // months on the x-axis
     const labels = Array.from(chart?.querySelectorAll("text") ?? []).map((t) => t.textContent);
-    for (const label of ["9月", "10月", "11月", "12月", "1月", "2月", "2026", "2027"]) {
+    // every month of the series is on the x-axis, including a future month without values
+    for (const label of ["9月", "10月", "11月", "12月", "1月", "2月", "3月", "2026", "2027"]) {
       expect(labels).toContain(label);
     }
     // September - November actual bars; December's actual (430h) is replaced by the projection
     expect(chart?.querySelectorAll('path[data-series="actual"]')).toHaveLength(3);
     const assigned = chart?.querySelector('[data-series="assigned"]');
-    expect(assigned?.querySelectorAll("path")).toHaveLength(2); // logged before + assigned
+    // A meter: the plan track spans 0 → 640h; the logged hours fill it at the same width up to
+    // 430h, in the 実績 colour, and the track is a lighter step of that colour.
+    const planned = assigned?.querySelector('[data-part="planned"]')?.getBoundingClientRect();
+    const logged = assigned?.querySelector('[data-part="actual"]')?.getBoundingClientRect();
+    if (!planned || !logged) throw new Error("displayed month bars missing");
+    expect(logged.left).toBeCloseTo(planned.left, 1);
+    expect(logged.right).toBeCloseTo(planned.right, 1);
+    expect(logged.top).toBeGreaterThan(planned.top);
+    expect(logged.height / planned.height).toBeCloseTo(430 / 640, 1);
+    const fillOf = (selector: string) => chart?.querySelector(selector)?.getAttribute("fill");
+    expect(fillOf('[data-part="actual"]')).toBe(fillOf('path[data-series="actual"]'));
+    expect(fillOf('[data-part="planned"]')).not.toBe(fillOf('[data-part="actual"]'));
+    expect(chart?.parentElement?.textContent).toContain("表示月の割当（未消化分）");
     expect(chart?.querySelector('[data-series="assigned-label"]')?.textContent).toBe("640h");
     expect(chart?.querySelector('[data-series="expected"] polyline')).not.toBeNull();
     expect(chart?.querySelector('[data-series="budget"]')?.textContent).toContain("予算工数 900h");

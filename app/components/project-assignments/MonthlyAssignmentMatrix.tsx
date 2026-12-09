@@ -340,7 +340,7 @@ function HeaderRow({
         sortConfig={sortConfig}
         onSort={onSort}
         className={`py-2 px-3 min-w-[5rem] text-center whitespace-nowrap ${lockedHeaderCell(4)} ${LOCKED_BOUNDARY}`}
-        titleHint="表示月の割当 (%) の合計。▲ 予定超過 / ● 予定どおり / ▼ 予定未満: 前月までの実績 + 当月割当を月末の予定工数と比較 (±5%)。値にカーソルを合わせると月別の稼働推移グラフを表示します。"
+        titleHint="表示月の割当 (%) の合計。▲ 予定超過 / ● 予定どおり / ▼ 予定未満: 前月までの実績 + 当月割当を月末の予定工数と比較 (±5%)。当月の実績は割当の消化分として扱い、加算しません。値にカーソルを合わせると、当月のみの比較 (当月割当 vs 当月予定) と月別の稼働推移グラフを表示します。"
       />
       {users.map((user) => (
         <th

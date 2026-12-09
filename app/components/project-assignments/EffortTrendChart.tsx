@@ -2,10 +2,10 @@ import type { ProjectEffortSeries } from "~/lib/api/generated/models";
 import { formatPersonDays } from "./assignment-math";
 import type { BudgetProjection } from "./budget-status";
 
-/** Validated as a set (CVD separation, lightness, chroma); the amber bar carries a value label. */
+/** Validated: 実績 / 予定工数 as categorical hues, 実績 → 割当 as a one-hue ramp (lightness only). */
 export const EFFORT_CHART_COLORS = {
   actual: "#6366f1", // indigo-500
-  assigned: "#f59e0b", // amber-500
+  assigned: "#a1affc", // the 実績 hue, lighter: indigo-300 darkened to clear 2:1 on white
   expected: "#ef4444", // red-500, the 予定工数 line colour of the project status page
   budget: "#9ca3af", // gray-400
 } as const;
@@ -46,14 +46,14 @@ function columnPath(x: number, y: number, width: number, height: number, rounded
 
 type Props = {
   series: ProjectEffortSeries;
-  /** The displayed month ("YYYY-MM-01"): its actual bar is replaced by the projection. */
+  /** The displayed month ("YYYY-MM-01"): its bar is a meter, the plan filled by the hours logged. */
   month: string;
   projection: BudgetProjection | null;
 };
 
 /** Month-by-month 稼働推移 (実績 vs 予定) of one project for the 合計 (%) hover (kiconiaworks/kippo#106).
- * Cumulative hours per month. The displayed month shows the hours logged before it plus the
- * month's assigned hours (highlighted) in place of its actual hours. */
+ * Cumulative hours per month. The displayed month is a meter: its plan (hours logged before it plus
+ * the month's assigned hours) is a lighter track of the 実績 colour, filled by the hours logged. */
 export function EffortTrendChart({ series, month, projection }: Props) {
   const months = series.months;
   const budgetHours = series.allocated_effort_hours;
@@ -135,23 +135,32 @@ export function EffortTrendChart({ series, month, projection }: Props) {
         {months.map((m, index) => {
           const x = centerOf(index) - barWidth / 2;
           if (index === displayedIndex && projection) {
-            const beforeHours = projection.projectedHours - projection.assignedHours;
-            const beforeHeight = BASELINE_Y - yOf(beforeHours);
-            const gap = beforeHeight > 0 ? BAR_GAP : 0;
-            const assignedTop = yOf(projection.projectedHours);
-            const assignedHeight = Math.max(1, BASELINE_Y - beforeHeight - gap - assignedTop);
+            // A meter: the plan (hours logged before + assigned) is the track, the hours logged to
+            // date fill it from the baseline in the 実績 colour. The light part left above the fill
+            // is the assignment not yet consumed.
+            const plannedTop = yOf(projection.loggedBeforeHours + projection.assignedHours);
+            const actualTop = yOf(projection.loggedBeforeHours + projection.monthActualHours);
             return (
               <g key={m.month} data-series="assigned">
-                {beforeHeight > 0 && (
+                <path
+                  data-part="planned"
+                  d={columnPath(x, plannedTop, barWidth, Math.max(1, BASELINE_Y - plannedTop))}
+                  fill={EFFORT_CHART_COLORS.assigned}
+                />
+                {actualTop < BASELINE_Y && (
                   <path
-                    d={columnPath(x, BASELINE_Y - beforeHeight, barWidth, beforeHeight, false)}
+                    data-part="actual"
+                    // a flat level inside the track; a rounded end once it reaches the track's top
+                    d={columnPath(
+                      x,
+                      actualTop,
+                      barWidth,
+                      BASELINE_Y - actualTop,
+                      actualTop - plannedTop < BAR_RADIUS,
+                    )}
                     fill={EFFORT_CHART_COLORS.actual}
                   />
                 )}
-                <path
-                  d={columnPath(x, assignedTop, barWidth, assignedHeight)}
-                  fill={EFFORT_CHART_COLORS.assigned}
-                />
               </g>
             );
           }
@@ -261,7 +270,7 @@ export function EffortTrendChart({ series, month, projection }: Props) {
           />
         </LegendItem>
         {projection && (
-          <LegendItem label="表示月の割当">
+          <LegendItem label="表示月の割当（未消化分）">
             <span
               className="h-2.5 w-2.5 rounded-sm"
               style={{ background: EFFORT_CHART_COLORS.assigned }}

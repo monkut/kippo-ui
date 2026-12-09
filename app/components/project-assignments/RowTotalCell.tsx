@@ -49,29 +49,54 @@ const formatMonthLabel = (month: string) => {
   return `${year}年${Number(monthNumber)}月`;
 };
 
-function ProjectionSummary({ projection }: { projection: BudgetProjection }) {
-  const { level, expectedHours, differencePercentage } = projection;
+function LevelLabel({ level }: { level: BudgetLevel }) {
   return (
-    <p className="mt-1 flex flex-wrap items-center gap-x-1.5 text-xs text-gray-700">
-      {level && (
-        <>
-          <BudgetMark level={level} />
-          <span className="font-semibold text-gray-900">{BUDGET_LEVEL_LABELS[level]}</span>
-        </>
-      )}
-      <span>
-        割当後の累計 {formatHours(projection.projectedHours)}（当月割当{" "}
-        {formatHours(projection.assignedHours)}）
-      </span>
-      {typeof expectedHours === "number" && typeof differencePercentage === "number" ? (
+    <>
+      <BudgetMark level={level} />
+      <span className="font-semibold text-gray-900">{BUDGET_LEVEL_LABELS[level]}</span>
+    </>
+  );
+}
+
+const SUMMARY_ROW = "flex flex-wrap items-center gap-x-1.5";
+const SUMMARY_SCOPE = "w-7 shrink-0 text-[11px] text-gray-500";
+
+/** 累計: the mark's comparison (earlier progress included). 当月: the month's assignment alone. */
+function ProjectionSummary({ projection }: { projection: BudgetProjection }) {
+  const { level, expectedHours, differencePercentage, month } = projection;
+  return (
+    <div className="mt-1 space-y-0.5 text-xs text-gray-700">
+      <p className={SUMMARY_ROW} data-summary="cumulative">
+        <span className={SUMMARY_SCOPE}>累計</span>
+        {level && <LevelLabel level={level} />}
         <span>
-          / 月末予定 {formatHours(expectedHours)}（
-          {formatDifferencePercentage(differencePercentage)}）
+          割当後の累計 {formatHours(projection.projectedHours)}（当月割当{" "}
+          {formatHours(projection.assignedHours)}
+          {projection.monthActualHours > 0 &&
+            `、うち当月実績 ${formatHours(projection.monthActualHours)}`}
+          ）
         </span>
-      ) : (
-        <span>/ 月末予定 —</span>
+        {typeof expectedHours === "number" && typeof differencePercentage === "number" ? (
+          <span>
+            / 月末予定 {formatHours(expectedHours)}（
+            {formatDifferencePercentage(differencePercentage)}）
+          </span>
+        ) : (
+          <span>/ 月末予定 —</span>
+        )}
+      </p>
+      {month && (
+        <p className={SUMMARY_ROW} data-summary="month">
+          <span className={SUMMARY_SCOPE}>当月</span>
+          <LevelLabel level={month.level} />
+          <span>
+            当月割当 {formatHours(projection.assignedHours)} / 当月予定{" "}
+            {formatHours(month.plannedHours)}（
+            {formatDifferencePercentage(month.differencePercentage)}）
+          </span>
+        </p>
       )}
-    </p>
+    </div>
   );
 }
 
@@ -160,7 +185,7 @@ type Props = {
 export function RowTotalCell({ row, series, month }: Props) {
   const popoverId = useId();
   const [anchorRect, setAnchorRect] = useState<DOMRect | null>(null);
-  const projection = getBudgetProjection(row.rowEffortDays, series);
+  const projection = getBudgetProjection(row.rowEffortDays, series, month);
   const handleOpen = (event: React.SyntheticEvent<HTMLElement>) =>
     setAnchorRect(event.currentTarget.getBoundingClientRect());
   const handleClose = () => setAnchorRect(null);
