@@ -20,14 +20,28 @@ export interface OrganizationMemberDetail {
   username: string;
   /** Composed first + last + (github_login). */
   display_name: string;
+  /** Given name in the person's own script (kanji/kana or Latin). */
   first_name: string;
+  /** Surname in the person's own script (kanji/kana or Latin). */
   last_name: string;
+  /** Given name reading, full-width katakana (kippo#101). */
+  first_name_kana?: string;
+  /** Surname reading, full-width katakana (kippo#101). */
+  last_name_kana?: string;
+  /** Given name in Latin script (kippo#101). */
+  first_name_latin?: string;
+  /** Surname in Latin script (kippo#101). */
+  last_name_latin?: string;
   /** Per-org email from OrganizationMembership, not KippoUser. */
   email: string;
   github_login: string;
   is_developer: boolean;
   is_project_manager: boolean;
   is_intern: boolean;
+  /** OrganizationMembership.is_assignable: listed in the project-assignment UIs (kippo#102). */
+  is_assignable?: boolean;
+  /** KippoUser.is_staff: set from the member's email domain (EmailDomain.is_staff_domain). */
+  is_staff?: boolean;
   slack_username: string;
   slack_user_id: string;
   slack_image_url: string;

@@ -9,8 +9,18 @@
 export type AuthMeRetrieve200 = {
   username?: string;
   email?: string;
+  /** Given name in the user's own script (kanji/kana or Latin). */
   first_name?: string;
+  /** Surname in the user's own script (kanji/kana or Latin). */
   last_name?: string;
+  /** Given name reading, full-width katakana (kippo#101). */
+  first_name_kana?: string;
+  /** Surname reading, full-width katakana (kippo#101). */
+  last_name_kana?: string;
+  /** Given name in Latin script (kippo#101). */
+  first_name_latin?: string;
+  /** Surname in Latin script (kippo#101). */
+  last_name_latin?: string;
   is_staff?: boolean;
   /** KippoUser.timezone_name: the IANA timezone set on the user. Blank when not set (kippo#80). */
   timezone_name?: string;

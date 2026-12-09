@@ -33,6 +33,8 @@ const NO_PROJECTS: KippoProject[] = [];
 /** Fetch members across every organization spanning the given projects, with
  * `available_work_days` populated for the displayed month so the matrix can
  * compute per-project effort in person-days (not just summed percentages).
+ * Only assignable members (OrganizationMembership.is_assignable, kiconiaworks/kippo#102) get a
+ * column; a non-assignable user still appears while they have an assignment in the month.
  */
 async function fetchOrgMembersForProjects(
   projects: KippoProject[],
@@ -40,7 +42,7 @@ async function fetchOrgMembersForProjects(
 ): Promise<OrganizationMemberDetail[]> {
   const orgIds = Array.from(new Set(projects.map((p) => p.organization)));
   const responses = await Promise.all(
-    orgIds.map((orgId) => organizationsMembersRetrieve(orgId, { month })),
+    orgIds.map((orgId) => organizationsMembersRetrieve(orgId, { month, is_assignable: true })),
   );
   const byUserId = new Map<string, OrganizationMemberDetail>();
   for (const response of responses) {

@@ -281,8 +281,23 @@ paths:
                     type: string
                   first_name:
                     type: string
+                    description: Given name in the user's own script (kanji/kana or
+                      Latin).
                   last_name:
                     type: string
+                    description: Surname in the user's own script (kanji/kana or Latin).
+                  first_name_kana:
+                    type: string
+                    description: Given name reading, full-width katakana (kippo#101).
+                  last_name_kana:
+                    type: string
+                    description: Surname reading, full-width katakana (kippo#101).
+                  first_name_latin:
+                    type: string
+                    description: Given name in Latin script (kippo#101).
+                  last_name_latin:
+                    type: string
+                    description: Surname in Latin script (kippo#101).
                   is_staff:
                     type: boolean
                   timezone_name:
@@ -1769,7 +1784,14 @@ paths:
         name: include_inactive
         schema:
           type: boolean
-        description: Include KippoUser.is_active=False users. Default false.
+        description: Include KippoUser.is_active=False users. Default false. Honored
+          only for superusers and the organization's admins.
+      - in: query
+        name: is_assignable
+        schema:
+          type: boolean
+        description: 'true: members listed in the project-assignment UIs only; false:
+          the others; omit for all (kippo#102).'
       - in: query
         name: is_developer
         schema:
@@ -1785,6 +1807,11 @@ paths:
         schema:
           type: boolean
         description: Filter to project managers only.
+      - in: query
+        name: is_staff
+        schema:
+          type: boolean
+        description: 'true: staff only; false: non-staff only; omit for all.'
       - in: query
         name: month
         schema:
@@ -2985,10 +3012,11 @@ paths:
     get:
       operationId: projects_members_retrieve
       description: Active members of the project's organization. Lists every KippoUser
-        with an OrganizationMembership in the project's org, filtered by KippoUser.is_active=True.
-        The org's (unassigned) placeholder user is excluded. Used by kippo-ui's add-assignment
-        picker so day-zero projects can pick from anyone in the org rather than only
-        users already on the project.
+        with an OrganizationMembership in the project's org, filtered by KippoUser.is_active=True
+        and OrganizationMembership.is_assignable=True (kippo#102). The org's (unassigned)
+        placeholder user is excluded. Used by kippo-ui's add-assignment picker so
+        day-zero projects can pick from anyone in the org rather than only users already
+        on the project.
       parameters:
       - in: path
         name: id
@@ -3339,8 +3367,8 @@ paths:
                 $ref: '#/components/schemas/ProjectParticipantResponse'
           description: Every month already existed; nothing was created.
         '400':
-          description: Invalid body, user not in the project's organization, or project
-            start_date/target_date missing.
+          description: Invalid body, user not in the project's organization, user
+            inactive (non-admin caller), or project start_date/target_date missing.
         '403':
           description: Caller is not a member of the project's organization.
         '404':
@@ -10070,8 +10098,22 @@ components:
           description: Composed first + last + (github_login).
         first_name:
           type: string
+          description: Given name in the person's own script (kanji/kana or Latin).
         last_name:
           type: string
+          description: Surname in the person's own script (kanji/kana or Latin).
+        first_name_kana:
+          type: string
+          description: Given name reading, full-width katakana (kippo#101).
+        last_name_kana:
+          type: string
+          description: Surname reading, full-width katakana (kippo#101).
+        first_name_latin:
+          type: string
+          description: Given name in Latin script (kippo#101).
+        last_name_latin:
+          type: string
+          description: Surname in Latin script (kippo#101).
         email:
           type: string
           description: Per-org email from OrganizationMembership, not KippoUser.
@@ -10083,6 +10125,13 @@ components:
           type: boolean
         is_intern:
           type: boolean
+        is_assignable:
+          type: boolean
+          description: 'OrganizationMembership.is_assignable: listed in the project-assignment
+            UIs (kippo#102).'
+        is_staff:
+          type: boolean
+          description: 'KippoUser.is_staff: set from the member''s email domain (EmailDomain.is_staff_domain).'
         slack_username:
           type: string
         slack_user_id:

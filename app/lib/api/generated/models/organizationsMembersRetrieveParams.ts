@@ -8,9 +8,13 @@
 
 export type OrganizationsMembersRetrieveParams = {
 /**
- * Include KippoUser.is_active=False users. Default false.
+ * Include KippoUser.is_active=False users. Default false. Honored only for superusers and the organization's admins.
  */
 include_inactive?: boolean;
+/**
+ * true: members listed in the project-assignment UIs only; false: the others; omit for all (kippo#102).
+ */
+is_assignable?: boolean;
 /**
  * Filter to developers only.
  */
@@ -23,6 +27,10 @@ is_intern?: boolean;
  * Filter to project managers only.
  */
 is_project_manager?: boolean;
+/**
+ * true: staff only; false: non-staff only; omit for all.
+ */
+is_staff?: boolean;
 /**
  * When set (YYYY-MM-DD; any day, snapped to month start), each member's `available_work_days` field is populated with the count of available workdays in that month (committed weekdays minus public/personal holidays). Omitted or invalid → `available_work_days` is null.
  */
