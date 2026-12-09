@@ -158,14 +158,19 @@ describe("MonthlyAssignmentMatrix — 合計 (%) budget mark and hover graph (ki
     // September - November actual bars; December's actual (430h) is replaced by the projection
     expect(chart?.querySelectorAll('path[data-series="actual"]')).toHaveLength(3);
     const assigned = chart?.querySelector('[data-series="assigned"]');
-    // The plan bar spans 0 → 640h; the logged-hours bar sits inside it and ends lower (430h).
+    // A meter: the plan track spans 0 → 640h; the logged hours fill it at the same width up to
+    // 430h, in the 実績 colour, and the track is a lighter step of that colour.
     const planned = assigned?.querySelector('[data-part="planned"]')?.getBoundingClientRect();
     const logged = assigned?.querySelector('[data-part="actual"]')?.getBoundingClientRect();
     if (!planned || !logged) throw new Error("displayed month bars missing");
-    expect(logged.left).toBeGreaterThan(planned.left);
-    expect(logged.right).toBeLessThan(planned.right);
+    expect(logged.left).toBeCloseTo(planned.left, 1);
+    expect(logged.right).toBeCloseTo(planned.right, 1);
     expect(logged.top).toBeGreaterThan(planned.top);
     expect(logged.height / planned.height).toBeCloseTo(430 / 640, 1);
+    const fillOf = (selector: string) => chart?.querySelector(selector)?.getAttribute("fill");
+    expect(fillOf('[data-part="actual"]')).toBe(fillOf('path[data-series="actual"]'));
+    expect(fillOf('[data-part="planned"]')).not.toBe(fillOf('[data-part="actual"]'));
+    expect(chart?.parentElement?.textContent).toContain("表示月の割当（未消化分）");
     expect(chart?.querySelector('[data-series="assigned-label"]')?.textContent).toBe("640h");
     expect(chart?.querySelector('[data-series="expected"] polyline')).not.toBeNull();
     expect(chart?.querySelector('[data-series="budget"]')?.textContent).toContain("予算工数 900h");
