@@ -60,6 +60,7 @@ const series: ProjectEffortSeries = {
     { month: "2026-12-01", actual_hours: 430, expected_hours: 600 }, // 30h logged so far: inside the plan bar
     { month: "2027-01-01", actual_hours: null, expected_hours: 760 },
     { month: "2027-02-01", actual_hours: null, expected_hours: 900 },
+    { month: "2027-03-01", actual_hours: null, expected_hours: null }, // assigned only: no values yet
   ],
 };
 
@@ -143,9 +144,9 @@ describe("MonthlyAssignmentMatrix — 合計 (%) budget mark and hover graph (ki
     expect(card?.textContent).toContain("月末予定 600h（+6.7%）");
 
     const chart = card?.querySelector('[data-testid="effort-trend-chart"]');
-    // months on the x-axis
     const labels = Array.from(chart?.querySelectorAll("text") ?? []).map((t) => t.textContent);
-    for (const label of ["9月", "10月", "11月", "12月", "1月", "2月", "2026", "2027"]) {
+    // every month of the series is on the x-axis, including a future month without values
+    for (const label of ["9月", "10月", "11月", "12月", "1月", "2月", "3月", "2026", "2027"]) {
       expect(labels).toContain(label);
     }
     // September - November actual bars; December's actual (430h) is replaced by the projection
