@@ -1,3 +1,4 @@
+import { page } from "@vitest/browser/context";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import React from "react";
 import { createRoot } from "react-dom/client";
@@ -340,5 +341,79 @@ describe("MonthlyAssignmentMatrix — sticky header rows", () => {
     // Project rows moved up; the header rows did not.
     expect(firstRow?.getBoundingClientRect().top ?? 0).toBeLessThan(rowTopBefore);
     expect(Math.abs(thead.getBoundingClientRect().top - headTopBefore)).toBeLessThan(1);
+  });
+
+  // kiconiaworks/kippo#104: 顧客 … 合計 (%) stay on the left while the member columns scroll
+  // horizontally beneath them — in the header, the ユーザー月合計 row and the project rows.
+  test("columns through 合計 (%) stay locked while member columns scroll horizontally", async () => {
+    // Locked from the md breakpoint up: use a desktop-width viewport.
+    await page.viewport(1280, 800);
+    const members = Array.from({ length: 60 }, (_, i) =>
+      makeMember({ user_id: `u-${i}`, display_name: `Member ${i}` }),
+    );
+    renderMatrix(root, {
+      projects: [makeProject({ id: "p-0", name: "Project 0", customer_name: "Customer" })],
+      assignments: [makeAssignment({ project: "p-0", user: "u-0", percentage: 50 })],
+      members,
+    });
+
+    const headerCells = await waitFor(() => {
+      const cells = container.querySelectorAll<HTMLElement>("thead tr:first-child th");
+      return cells.length > 5 ? Array.from(cells) : null;
+    });
+    if (!headerCells) throw new Error("matrix header not rendered");
+    const scroller = headerCells[0].closest<HTMLElement>("div");
+    if (!scroller) throw new Error("scroll container not found");
+    expect(scroller.scrollWidth).toBeGreaterThan(scroller.clientWidth);
+
+    const lockedHeaders = headerCells.slice(0, 5);
+    const totalHeader = lockedHeaders[4];
+    expect(totalHeader.textContent).toContain("合計 (%)");
+    const firstMemberHeader = headerCells[5];
+    const bodyCells = Array.from(
+      container.querySelectorAll<HTMLElement>("tbody tr:first-child td"),
+    );
+    const lockedBodyCells = bodyCells.slice(0, 5);
+    const totalsLabel = container.querySelector<HTMLElement>("thead tr:nth-child(2) td");
+    if (!totalsLabel) throw new Error("ユーザー月合計 row not rendered");
+
+    const lefts = (cells: HTMLElement[]) => cells.map((c) => c.getBoundingClientRect().left);
+    const headerLeftsBefore = lefts(lockedHeaders);
+    const bodyLeftsBefore = lefts(lockedBodyCells);
+    const totalsLeftBefore = totalsLabel.getBoundingClientRect().left;
+    const memberLeftBefore = firstMemberHeader.getBoundingClientRect().left;
+
+    scroller.scrollLeft = 200;
+    await new Promise((r) => requestAnimationFrame(() => r(null)));
+
+    // Member columns moved left by the scroll; every locked cell kept its position.
+    expect(memberLeftBefore - firstMemberHeader.getBoundingClientRect().left).toBeCloseTo(200, 0);
+    lefts(lockedHeaders).forEach((left, i) => expect(left).toBeCloseTo(headerLeftsBefore[i], 0));
+    lefts(lockedBodyCells).forEach((left, i) => expect(left).toBeCloseTo(bodyLeftsBefore[i], 0));
+    expect(totalsLabel.getBoundingClientRect().left).toBeCloseTo(totalsLeftBefore, 0);
+
+    // The locked columns stay side by side (no overlap), and the scrolled member columns pass beneath them.
+    for (let i = 1; i < 5; i++) {
+      expect(lockedHeaders[i].getBoundingClientRect().left).toBeCloseTo(
+        lockedHeaders[i - 1].getBoundingClientRect().right,
+        0,
+      );
+    }
+    const lockedRight = totalHeader.getBoundingClientRect().right;
+    const probeY = lockedBodyCells[4].getBoundingClientRect().top + 4;
+    const topElement = document.elementFromPoint(lockedRight - 2, probeY);
+    expect(lockedBodyCells[4].contains(topElement)).toBe(true);
+  });
+
+  test("columns are not locked below the md breakpoint", async () => {
+    await page.viewport(414, 896);
+    renderMatrix(root, {
+      projects: [makeProject({ id: "p-0" })],
+      assignments: [],
+      members: [makeMember({ user_id: "u-0", display_name: "Member 0" })],
+    });
+    const totalHeader = await waitFor(() => container.querySelectorAll<HTMLElement>("thead th")[4]);
+    if (!totalHeader) throw new Error("matrix header not rendered");
+    expect(getComputedStyle(totalHeader).position).not.toBe("sticky");
   });
 });
