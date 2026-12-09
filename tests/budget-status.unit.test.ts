@@ -8,7 +8,8 @@ import { niceScale } from "../app/components/project-assignments/EffortTrendChar
 import type { ProjectEffortSeries } from "../app/lib/api/generated/models";
 
 // kiconiaworks/kippo#106: hours logged before the month + the month's assigned hours, compared
-// with 予定工数 at month end. Within ±5% is at budget.
+// with 予定工数 at month end. Within ±5% is at budget. Hours logged in the month consume the
+// assigned hours.
 
 function makeSeries(over: Partial<ProjectEffortSeries> = {}): ProjectEffortSeries {
   return {
@@ -31,6 +32,25 @@ describe("getBudgetProjection", () => {
     expect(projection?.expectedHours).toBe(600);
     expect(projection?.differencePercentage).toBeCloseTo(6.67, 2);
     expect(projection?.level).toBe("above");
+  });
+
+  test("hours logged in the month consume the assigned hours instead of adding to them", () => {
+    const months = (actual_hours: number | null) => [
+      { month: "2026-11-01", actual_hours: 400, expected_hours: 450 },
+      { month: "2026-12-01", actual_hours, expected_hours: 600 },
+    ];
+    // 30h of the 240h assigned are logged: still 640h
+    const partly = getBudgetProjection(30, makeSeries({ months: months(430) }), "2026-12-01");
+    expect(partly?.monthActualHours).toBe(30);
+    expect(partly?.projectedHours).toBe(640);
+    // 300h logged against 240h assigned: the logged hours stand
+    const over = getBudgetProjection(30, makeSeries({ months: months(700) }), "2026-12-01");
+    expect(over?.monthActualHours).toBe(300);
+    expect(over?.projectedHours).toBe(700);
+    // a month that has not started has no logged hours
+    const future = getBudgetProjection(30, makeSeries({ months: months(null) }), "2026-12-01");
+    expect(future?.monthActualHours).toBe(0);
+    expect(future?.projectedHours).toBe(640);
   });
 
   test.each([

@@ -61,7 +61,10 @@ function ProjectionSummary({ projection }: { projection: BudgetProjection }) {
       )}
       <span>
         割当後の累計 {formatHours(projection.projectedHours)}（当月割当{" "}
-        {formatHours(projection.assignedHours)}）
+        {formatHours(projection.assignedHours)}
+        {projection.monthActualHours > 0 &&
+          `、うち当月実績 ${formatHours(projection.monthActualHours)}`}
+        ）
       </span>
       {typeof expectedHours === "number" && typeof differencePercentage === "number" ? (
         <span>
@@ -160,7 +163,7 @@ type Props = {
 export function RowTotalCell({ row, series, month }: Props) {
   const popoverId = useId();
   const [anchorRect, setAnchorRect] = useState<DOMRect | null>(null);
-  const projection = getBudgetProjection(row.rowEffortDays, series);
+  const projection = getBudgetProjection(row.rowEffortDays, series, month);
   const handleOpen = (event: React.SyntheticEvent<HTMLElement>) =>
     setAnchorRect(event.currentTarget.getBoundingClientRect());
   const handleClose = () => setAnchorRect(null);

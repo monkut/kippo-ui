@@ -138,7 +138,7 @@ describe("月別プロジェクト割当 effort series (kippo#106)", () => {
 
     await userEvent.hover(totalLink() as HTMLAnchorElement);
     const card = await waitFor(() => document.querySelector('[role="tooltip"]'));
-    expect(card?.textContent).toContain("割当後の累計 100h（当月割当 80h）");
+    expect(card?.textContent).toContain("割当後の累計 100h（当月割当 80h、うち当月実績 10h）");
     expect(card?.querySelector('[data-testid="effort-trend-chart"]')).not.toBeNull();
     await userEvent.unhover(totalLink() as HTMLAnchorElement);
   });

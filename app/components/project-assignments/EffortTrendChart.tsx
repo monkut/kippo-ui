@@ -19,6 +19,10 @@ const BASELINE_Y = MARGIN.top + PLOT_HEIGHT;
 const MAX_BAR_WIDTH = 24;
 const BAR_GAP = 2;
 const BAR_RADIUS = 3;
+/** Width of the logged-hours bar drawn inside the displayed month's plan bar. */
+const INNER_BAR_RATIO = 0.5;
+/** Below this plan-bar width the inner bar has no surface ring: the ring would hide the plan. */
+const MIN_RINGED_BAR_WIDTH = 8;
 const MIN_MONTH_LABEL_SPACING = 30;
 const Y_TICK_COUNT = 4;
 const EMPTY_Y_MAX = 8;
@@ -46,14 +50,14 @@ function columnPath(x: number, y: number, width: number, height: number, rounded
 
 type Props = {
   series: ProjectEffortSeries;
-  /** The displayed month ("YYYY-MM-01"): its actual bar is replaced by the projection. */
+  /** The displayed month ("YYYY-MM-01"): its bar is the plan, filled by the hours logged to date. */
   month: string;
   projection: BudgetProjection | null;
 };
 
 /** Month-by-month 稼働推移 (実績 vs 予定) of one project for the 合計 (%) hover (kiconiaworks/kippo#106).
- * Cumulative hours per month. The displayed month shows the hours logged before it plus the
- * month's assigned hours (highlighted) in place of its actual hours. */
+ * Cumulative hours per month. The displayed month shows its plan (hours logged before it plus the
+ * month's assigned hours, highlighted) with the hours logged to date drawn inside it. */
 export function EffortTrendChart({ series, month, projection }: Props) {
   const months = series.months;
   const budgetHours = series.allocated_effort_hours;
@@ -135,23 +139,32 @@ export function EffortTrendChart({ series, month, projection }: Props) {
         {months.map((m, index) => {
           const x = centerOf(index) - barWidth / 2;
           if (index === displayedIndex && projection) {
-            const beforeHours = projection.projectedHours - projection.assignedHours;
-            const beforeHeight = BASELINE_Y - yOf(beforeHours);
-            const gap = beforeHeight > 0 ? BAR_GAP : 0;
-            const assignedTop = yOf(projection.projectedHours);
-            const assignedHeight = Math.max(1, BASELINE_Y - beforeHeight - gap - assignedTop);
+            // The plan (hours logged before + assigned) is the full-width bar; the hours logged to
+            // date fill it from the baseline, so logged hours read as consuming the plan.
+            const plannedTop = yOf(projection.loggedBeforeHours + projection.assignedHours);
+            const actualTop = yOf(projection.loggedBeforeHours + projection.monthActualHours);
+            const innerWidth = Math.max(2, Math.round(barWidth * INNER_BAR_RATIO));
             return (
               <g key={m.month} data-series="assigned">
-                {beforeHeight > 0 && (
-                  <path
-                    d={columnPath(x, BASELINE_Y - beforeHeight, barWidth, beforeHeight, false)}
-                    fill={EFFORT_CHART_COLORS.actual}
-                  />
-                )}
                 <path
-                  d={columnPath(x, assignedTop, barWidth, assignedHeight)}
+                  data-part="planned"
+                  d={columnPath(x, plannedTop, barWidth, Math.max(1, BASELINE_Y - plannedTop))}
                   fill={EFFORT_CHART_COLORS.assigned}
                 />
+                {actualTop < BASELINE_Y && (
+                  <path
+                    data-part="actual"
+                    d={columnPath(
+                      centerOf(index) - innerWidth / 2,
+                      actualTop,
+                      innerWidth,
+                      BASELINE_Y - actualTop,
+                    )}
+                    fill={EFFORT_CHART_COLORS.actual}
+                    stroke="#ffffff"
+                    strokeWidth={barWidth >= MIN_RINGED_BAR_WIDTH ? 1 : 0}
+                  />
+                )}
               </g>
             );
           }
@@ -261,7 +274,7 @@ export function EffortTrendChart({ series, month, projection }: Props) {
           />
         </LegendItem>
         {projection && (
-          <LegendItem label="表示月の割当">
+          <LegendItem label="表示月: 割当後の累計">
             <span
               className="h-2.5 w-2.5 rounded-sm"
               style={{ background: EFFORT_CHART_COLORS.assigned }}
