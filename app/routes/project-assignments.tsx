@@ -33,8 +33,16 @@ export default function ProjectAssignmentsMonthly() {
   const { user, authLoading } = useAuthGate();
   const [month, setMonth] = useMonthSearchParam();
   const [hideUnassigned, setHideUnassigned] = useHideUnassignedToggle();
-  const { isLoading, error, projects, hiddenLowConfidenceCount, assignments, members, refresh } =
-    useMonthlyAssignments(month);
+  const {
+    isLoading,
+    error,
+    projects,
+    hiddenLowConfidenceCount,
+    assignments,
+    members,
+    effortSeries,
+    refresh,
+  } = useMonthlyAssignments(month);
   const [mutationError, setMutationError] = useState("");
   const handleCloseError = useCallback(() => setMutationError(""), []);
   const mutations = useProjectAssignmentMutations(refresh, setMutationError);
@@ -145,6 +153,8 @@ export default function ProjectAssignmentsMonthly() {
             projects={projects}
             assignments={assignments}
             members={members}
+            effortSeries={effortSeries}
+            month={month}
             hideUnassigned={hideUnassigned}
             editableMonth={editableMonth}
             onCellCommit={handleCellCommit}

@@ -2,6 +2,7 @@ import { lastOfMonth } from "~/lib/dates";
 import type {
   KippoProject,
   OrganizationMemberDetail,
+  ProjectEffortSeries,
   ProjectMonthlyAssignment,
 } from "~/lib/api/generated/models";
 import {
@@ -123,6 +124,11 @@ export type MonthlyAssignmentMatrixProps = {
   /** Org-scoped members carrying `available_work_days` for the displayed month
    * (populated by passing `?month=` when fetching from the organizations endpoint). */
   members?: OrganizationMemberDetail[];
+  /** 稼働推移 series per project for the displayed month (GET /api/projects/effort-series/):
+   * drives the 合計 (%) budget mark and hover graph (kiconiaworks/kippo#106). */
+  effortSeries?: ProjectEffortSeries[];
+  /** The displayed month ("YYYY-MM-01"), highlighted in the hover graph. */
+  month?: string;
   /** When true, hides member columns whose summed userTotal across the displayed
    * month is 0 — useful for orgs where most members are unassigned in any given
    * month and the column rail eats screen space (#21 F5). Default: false. */
