@@ -60,7 +60,7 @@ const series: ProjectEffortSeries = {
     { month: "2026-12-01", actual_hours: 430, expected_hours: 600 }, // 30h logged so far: inside the plan bar
     { month: "2027-01-01", actual_hours: null, expected_hours: 760 },
     { month: "2027-02-01", actual_hours: null, expected_hours: 900 },
-    { month: "2027-03-01", actual_hours: null, expected_hours: null }, // assigned only: no values yet
+    { month: "2027-03-01", actual_hours: null, expected_hours: null }, // after the end date: no values
   ],
 };
 
