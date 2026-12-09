@@ -28,7 +28,34 @@ export type BudgetProjection = {
   /** (projected − expected) / expected × 100. Null when there is no `expectedHours`. */
   differencePercentage: number | null;
   level: BudgetLevel | null;
+  /** The month alone: `assignedHours` against the hours 予定工数 adds in the month. */
+  month: MonthStaffing | null;
 };
+
+/** The displayed month without the project's earlier progress. */
+export type MonthStaffing = {
+  /** 予定工数 at month end − 予定工数 at the end of the previous month. */
+  plannedHours: number;
+  /** (assigned − planned) / planned × 100. */
+  differencePercentage: number;
+  level: BudgetLevel;
+};
+
+/** Null when the month is outside the project period or the plan adds no hours in it. */
+function getMonthStaffing(
+  assignedHours: number,
+  series: ProjectEffortSeries,
+  month: string | undefined,
+): MonthStaffing | null {
+  const index = series.months.findIndex((m) => m.month === month);
+  const expectedAtMonthEnd = series.months[index]?.expected_hours;
+  if (typeof expectedAtMonthEnd !== "number") return null;
+  // No earlier month, or one before the start date: the plan starts in the displayed month.
+  const plannedHours = expectedAtMonthEnd - (series.months[index - 1]?.expected_hours ?? 0);
+  if (plannedHours <= 0) return null;
+  const differencePercentage = ((assignedHours - plannedHours) / plannedHours) * 100;
+  return { plannedHours, differencePercentage, level: budgetLevel(differencePercentage) };
+}
 
 export function budgetLevel(differencePercentage: number): BudgetLevel {
   if (differencePercentage > BUDGET_TOLERANCE_PERCENTAGE) return "above";
@@ -52,7 +79,13 @@ export function getBudgetProjection(
     (loggedToDateHours ?? loggedBeforeHours) - loggedBeforeHours,
   );
   const projectedHours = loggedBeforeHours + Math.max(assignedHours, monthActualHours);
-  const hours = { assignedHours, loggedBeforeHours, monthActualHours, projectedHours };
+  const hours = {
+    assignedHours,
+    loggedBeforeHours,
+    monthActualHours,
+    projectedHours,
+    month: getMonthStaffing(assignedHours, series, month),
+  };
   const expectedHours = series.expected_hours_at_month_end;
   if (typeof expectedHours !== "number" || expectedHours <= 0) {
     return { ...hours, expectedHours: null, differencePercentage: null, level: null };

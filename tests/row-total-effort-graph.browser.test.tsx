@@ -142,6 +142,12 @@ describe("MonthlyAssignmentMatrix — 合計 (%) budget mark and hover graph (ki
     expect(card?.textContent).toContain("予定超過");
     expect(card?.textContent).toContain("割当後の累計 640h（当月割当 240h、うち当月実績 30h）");
     expect(card?.textContent).toContain("月末予定 600h（+6.7%）");
+    // the month alone: 240h assigned against the 150h the plan adds in December
+    const monthRow = card?.querySelector('[data-summary="month"]');
+    expect(monthRow?.textContent).toContain("当月割当 240h / 当月予定 150h（+60%）");
+    expect(monthRow?.querySelector("[data-budget-level]")?.getAttribute("data-budget-level")).toBe(
+      "above",
+    );
 
     const chart = card?.querySelector('[data-testid="effort-trend-chart"]');
     const labels = Array.from(chart?.querySelectorAll("text") ?? []).map((t) => t.textContent);
