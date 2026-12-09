@@ -35,6 +35,7 @@ export type UseMonthlyAssignmentsState = {
 const FETCH_ERROR = "データの取得に失敗しました";
 const NO_PROJECTS: KippoProject[] = [];
 const NO_EFFORT_SERIES: ProjectEffortSeries[] = [];
+const NO_MEMBERS: OrganizationMemberDetail[] = [];
 
 /** Fetch members across every organization spanning the given projects, with
  * `available_work_days` populated for the displayed month so the matrix can
@@ -81,15 +82,14 @@ function useEffortSeries(month: string): ProjectEffortSeries[] {
 }
 
 /** Re-fetches members whenever `month` changes so `available_work_days` reflects
- * the displayed month. Depends on `projects` only to discover which orgs to query. */
+ * the displayed month. Depends on `projects` only to discover which orgs to query.
+ * `isLoading` is derived during render, so it is already true in the render that first receives
+ * the projects. Set from an effect it lagged one commit: the matrix mounted, dropped back to the
+ * loading panel and mounted again, losing an edit opened in between. */
 function useMembersForMonth(
   projects: KippoProject[],
   month: string,
 ): { members: OrganizationMemberDetail[]; isLoading: boolean; error: string } {
-  const [members, setMembers] = useState<OrganizationMemberDetail[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState("");
-
   // Stable key for the org set so we don't re-fetch when project metadata changes
   // but the spanned orgs don't.
   const orgKey = useMemo(
@@ -100,33 +100,20 @@ function useMembersForMonth(
     [projects],
   );
 
-  useEffect(() => {
-    if (!orgKey) {
-      setIsLoading(false);
-      return;
-    }
-    let alive = true;
-    setIsLoading(true);
-    (async () => {
-      try {
-        const orgMembers = await fetchOrgMembersForProjects(projects, month);
-        if (alive) setMembers(orgMembers.filter((m) => !isExcludedUsername(m.username)));
-      } catch {
-        if (alive) setError(FETCH_ERROR);
-      } finally {
-        if (alive) setIsLoading(false);
-      }
-    })();
-    return () => {
-      alive = false;
-    };
-    // `projects` deliberately excluded — `orgKey` captures the only relevant slice
-    // (the set of organizations), so we avoid re-fetching when project metadata
-    // changes without altering org membership.
-    // biome-ignore lint/correctness/useExhaustiveDependencies: see comment above
-  }, [orgKey, month]);
+  const query = useApiQuery(
+    async () => {
+      const orgMembers = await fetchOrgMembersForProjects(projects, month);
+      return orgMembers.filter((m) => !isExcludedUsername(m.username));
+    },
+    [orgKey, month],
+    { enabled: orgKey !== "", keepPreviousData: true },
+  );
 
-  return { members, isLoading, error };
+  return {
+    members: query.data ?? NO_MEMBERS,
+    isLoading: query.isLoading,
+    error: query.error ? FETCH_ERROR : "",
+  };
 }
 
 function useAssignmentsForMonth(month: string) {

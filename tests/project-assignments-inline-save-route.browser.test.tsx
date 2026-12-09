@@ -10,6 +10,7 @@ const auth = vi.hoisted(() => ({ state: { user: { username: "me" }, isLoading: f
 const api = vi.hoisted(() => ({
   fetchCount: 0,
   refreshGate: null as Promise<void> | null,
+  membersDelayMs: 0,
   patch: { status: 200, data: {} } as { status: number; data: unknown },
 }));
 const month = firstOfMonth(new Date());
@@ -51,7 +52,10 @@ vi.mock("~/lib/api/pagination", async (importOriginal) => ({
 }));
 vi.mock("~/lib/api/generated/organizations/organizations", async (importOriginal) => ({
   ...(await importOriginal<object>()),
-  organizationsMembersRetrieve: async () => ({ status: 200, data: { members: [] } }),
+  organizationsMembersRetrieve: async () => {
+    if (api.membersDelayMs) await new Promise((r) => setTimeout(r, api.membersDelayMs));
+    return { status: 200, data: { members: [] } };
+  },
 }));
 vi.mock("~/lib/api/generated/monthly-assignments/monthly-assignments", async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -105,6 +109,7 @@ describe("月別プロジェクト割当 inline save", () => {
   beforeEach(() => {
     api.fetchCount = 0;
     api.refreshGate = null;
+    api.membersDelayMs = 0;
     api.patch = { status: 200, data: {} };
     container = document.createElement("div");
     document.body.appendChild(container);
@@ -114,6 +119,35 @@ describe("月別プロジェクト割当 inline save", () => {
   afterEach(() => {
     root.unmount();
     container.remove();
+  });
+
+  // The members request starts only once the projects are in. The matrix must wait for it instead
+  // of mounting, dropping back to the loading panel and mounting again: an edit opened in the first
+  // mount was lost (the flaky "no input" failure of this file in CI).
+  test("the matrix mounts once on first load", async () => {
+    api.membersDelayMs = 30;
+    let tableMounts = 0;
+    const observer = new MutationObserver((records) => {
+      for (const record of records) {
+        for (const node of record.addedNodes) {
+          if (node instanceof Element && (node.matches("table") || node.querySelector("table"))) {
+            tableMounts += 1;
+          }
+        }
+      }
+    });
+    observer.observe(container, { childList: true, subtree: true });
+    root.render(
+      <MemoryRouter initialEntries={["/project-assignments"]}>
+        <ProjectAssignmentsMonthly />
+      </MemoryRouter>,
+    );
+    await waitFor(() => container.querySelector("table"));
+    await flush(100);
+    observer.disconnect();
+
+    expect(container.querySelector("table")).not.toBeNull();
+    expect(tableMounts).toBe(1);
   });
 
   test("the matrix stays mounted while the rows refresh after a save", async () => {
