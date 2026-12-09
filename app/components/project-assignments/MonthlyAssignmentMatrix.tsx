@@ -1,4 +1,4 @@
-import { memo, useCallback, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
 import { HoursInput } from "~/components/weekly-effort/HoursInput";
 import type { KippoProject, ProjectMonthlyAssignment } from "~/lib/api/generated/models";
@@ -30,12 +30,53 @@ export type { MatrixCellCommitArgs } from "./utils";
 const FIXED_HEADER_COL_COUNT = 5;
 const urlPrefix = import.meta.env.VITE_URL_PREFIX || "";
 
-/** Per-user column: wide enough for a "100%" chip, with a rule on the first
- * column separating the project metadata from the allocation grid. */
+/** Per-user column: wide enough for a "100%" chip. */
 const USER_COL_CLASS = "min-w-[3.25rem]";
-const USER_COL_FIRST_CLASS = "border-l border-gray-200";
-const userColClass = (index: number) =>
-  index === 0 ? `${USER_COL_CLASS} ${USER_COL_FIRST_CLASS}` : USER_COL_CLASS;
+
+/** The locked columns (顧客 … 合計) stay on the left while the member columns scroll horizontally
+ * beneath them (kiconiaworks/kippo#104). `--lock-left-<i>` is each column's left offset, set by
+ * useLockedColumnOffsets; the class strings are literal so Tailwind generates them. Locked from
+ * the md breakpoint up: on a narrower screen the locked columns alone would cover the member columns. */
+const LOCKED_COL_CLASSES = [
+  "md:sticky md:left-[var(--lock-left-0,0px)] md:z-[1]",
+  "md:sticky md:left-[var(--lock-left-1,0px)] md:z-[1]",
+  "md:sticky md:left-[var(--lock-left-2,0px)] md:z-[1]",
+  "md:sticky md:left-[var(--lock-left-3,0px)] md:z-[1]",
+  "md:sticky md:left-[var(--lock-left-4,0px)] md:z-[1]",
+] as const;
+/** Right rule of the last locked column (合計), separating it from the member columns. An inset
+ * shadow, because `border-collapse` borders stay behind when a sticky cell moves. */
+const LOCKED_BOUNDARY = "shadow-[inset_-1px_0_0_0_#e5e7eb]";
+/** Locked body cell: opaque so the scrolled member cells pass beneath it; follows the row hover. */
+const lockedBodyCell = (index: number) =>
+  `${LOCKED_COL_CLASSES[index]} bg-white group-hover:bg-gray-50`;
+const lockedHeaderCell = (index: number) => `${LOCKED_COL_CLASSES[index]} bg-white`;
+
+/** Sets `--lock-left-<i>` on the table: the left offset of each locked column, summed from the
+ * header cells' widths so the columns keep their natural (content) widths. */
+function useLockedColumnOffsets(enabled: boolean) {
+  const tableRef = useRef<HTMLTableElement>(null);
+  useLayoutEffect(() => {
+    const table = tableRef.current;
+    if (!enabled || !table) return;
+    const lockedCells = Array.from(table.tHead?.rows[0]?.cells ?? []).slice(
+      0,
+      FIXED_HEADER_COL_COUNT,
+    );
+    const handleResize = () => {
+      let left = 0;
+      lockedCells.forEach((cell, index) => {
+        table.style.setProperty(`--lock-left-${index}`, `${left}px`);
+        left += cell.getBoundingClientRect().width;
+      });
+    };
+    handleResize();
+    const observer = new ResizeObserver(handleResize);
+    for (const cell of lockedCells) observer.observe(cell);
+    return () => observer.disconnect();
+  }, [enabled]);
+  return tableRef;
+}
 
 function MonthlyAssignmentMatrixImpl({
   projects,
@@ -55,6 +96,7 @@ function MonthlyAssignmentMatrixImpl({
     () => buildMonthlyMatrix(projects, assignments, members),
     [projects, assignments, members],
   );
+  const tableRef = useLockedColumnOffsets(matrix.rows.length > 0);
   const draftMatrix = useMemo(
     () =>
       editor.draft
@@ -112,9 +154,10 @@ function MonthlyAssignmentMatrixImpl({
   return (
     <section className="bg-white shadow rounded-lg p-6">
       {/* Bounded-height scroll container: the column header + ユーザー月合計 rows stay
-          pinned (sticky thead) while the project rows scroll beneath them. */}
+          pinned (sticky thead) while the project rows scroll beneath them, and the locked
+          columns (顧客 … 合計) stay pinned while the member columns scroll horizontally. */}
       <div className={`overflow-auto ${MATRIX_SCROLL_MAX_HEIGHT}`}>
-        <table className="w-full text-sm">
+        <table ref={tableRef} className="w-full text-sm">
           <thead className="sticky top-0 z-10 bg-white">
             <HeaderRow users={visibleUsers} sortConfig={sortConfig} onSort={handleSort} />
             <UserTotalsRow users={visibleUsers} userTotals={draftMatrix.userTotals} />
@@ -255,14 +298,14 @@ function HeaderRow({
         sortKey="customer_name"
         sortConfig={sortConfig}
         onSort={onSort}
-        className="py-2 pr-4 whitespace-nowrap min-w-[6rem]"
+        className={`py-2 pr-4 whitespace-nowrap min-w-[6rem] ${lockedHeaderCell(0)}`}
       />
       <SortableHeader
         label="プロジェクト名"
         sortKey="name"
         sortConfig={sortConfig}
         onSort={onSort}
-        className="py-2 pr-4 whitespace-nowrap"
+        className={`py-2 pr-4 whitespace-nowrap ${lockedHeaderCell(1)}`}
         titleHint={MATRIX_CONFIDENCE_RULE}
       />
       <SortableHeader
@@ -270,27 +313,27 @@ function HeaderRow({
         sortKey="start_date"
         sortConfig={sortConfig}
         onSort={onSort}
-        className="py-2 px-3 min-w-[6rem]"
+        className={`py-2 px-3 min-w-[6rem] ${lockedHeaderCell(2)}`}
       />
       <SortableHeader
         label="終了日"
         sortKey="target_date"
         sortConfig={sortConfig}
         onSort={onSort}
-        className="py-2 px-3 min-w-[6rem]"
+        className={`py-2 px-3 min-w-[6rem] ${lockedHeaderCell(3)}`}
       />
       <SortableHeader
         label="合計 (%)"
         sortKey="rowTotal"
         sortConfig={sortConfig}
         onSort={onSort}
-        className="py-2 px-3 min-w-[5rem] text-center whitespace-nowrap"
+        className={`py-2 px-3 min-w-[5rem] text-center whitespace-nowrap ${lockedHeaderCell(4)} ${LOCKED_BOUNDARY}`}
         titleHint="表示月の割当 (%) の合計。セルにカーソルを合わせると人日 (Σ 割当% × 当月稼働可能日数) と予算比を表示します。"
       />
-      {users.map((user, index) => (
+      {users.map((user) => (
         <th
           key={user.user_id}
-          className={`py-2 px-1 text-center align-bottom h-32 normal-case tracking-normal ${userColClass(index)}`}
+          className={`py-2 px-1 text-center align-bottom h-32 normal-case tracking-normal ${USER_COL_CLASS}`}
         >
           <span
             className="[writing-mode:sideways-lr] inline-block text-xs font-medium text-gray-800 whitespace-nowrap"
@@ -369,14 +412,14 @@ function ProjectRow({
     effortSpentDays,
   );
   return (
-    <tr className="border-b border-gray-100 last:border-0 align-top hover:bg-gray-50">
-      <td className="py-2 pr-4 whitespace-nowrap">
+    <tr className="group border-b border-gray-100 last:border-0 align-top hover:bg-gray-50">
+      <td className={`py-2 pr-4 whitespace-nowrap ${lockedBodyCell(0)}`}>
         <CopyProjectIdCustomer
           projectId={row.project.id}
           customerName={row.project.customer_name}
         />
       </td>
-      <td className="py-2 pr-4 whitespace-nowrap">
+      <td className={`py-2 pr-4 whitespace-nowrap ${lockedBodyCell(1)}`}>
         <ProjectNameLink projectId={row.project.id} name={row.project.name} />
         <a
           href={`${urlPrefix}/admin/projects/activekippoproject/${row.project.id}/change/`}
@@ -386,9 +429,15 @@ function ProjectRow({
           (details)
         </a>
       </td>
-      <td className="py-2 px-3 text-gray-600 tabular-nums">{row.project.start_date ?? "—"}</td>
-      <td className="py-2 px-3 text-gray-600 tabular-nums">{row.project.target_date ?? "—"}</td>
-      <td className="py-2 px-3 text-center font-medium text-gray-700 whitespace-nowrap tabular-nums">
+      <td className={`py-2 px-3 text-gray-600 tabular-nums ${lockedBodyCell(2)}`}>
+        {row.project.start_date ?? "—"}
+      </td>
+      <td className={`py-2 px-3 text-gray-600 tabular-nums ${lockedBodyCell(3)}`}>
+        {row.project.target_date ?? "—"}
+      </td>
+      <td
+        className={`py-2 px-3 text-center font-medium text-gray-700 whitespace-nowrap tabular-nums ${lockedBodyCell(4)} ${LOCKED_BOUNDARY}`}
+      >
         {row.cells.size > 0 ? (
           <a
             href={`${urlPrefix}/projects/project/${row.project.id}/status/`}
@@ -401,8 +450,8 @@ function ProjectRow({
           "—"
         )}
       </td>
-      {users.map((user, index) => (
-        <td key={user.user_id} className={`py-2 px-1 text-center ${userColClass(index)}`}>
+      {users.map((user) => (
+        <td key={user.user_id} className={`py-2 px-1 text-center ${USER_COL_CLASS}`}>
           <PercentageCell
             cell={row.cells.get(user.user_id)}
             user={user}
@@ -608,6 +657,8 @@ const MATRIX_SCROLL_MAX_HEIGHT = "max-h-[calc(100vh-18rem)]";
 /** Bottom rule of the sticky ユーザー月合計 row. Drawn as an inset shadow per cell
  * because `border-collapse` table borders stay behind when a sticky <thead> scrolls. */
 const TOTALS_ROW_CELL_BORDER = "shadow-[inset_0_-2px_0_0_#d1d5db]";
+/** The ユーザー月合計 label cell spans the locked columns: bottom rule plus the locked boundary. */
+const TOTALS_ROW_LOCKED_CELL_BORDER = "shadow-[inset_-1px_0_0_0_#e5e7eb,inset_0_-2px_0_0_#d1d5db]";
 
 function UserTotalsRow({
   users,
@@ -620,17 +671,17 @@ function UserTotalsRow({
     <tr className="bg-gray-50 text-xs">
       <td
         colSpan={FIXED_HEADER_COL_COUNT}
-        className={`py-2 pr-4 text-gray-500 font-medium ${TOTALS_ROW_CELL_BORDER}`}
+        className={`py-2 pr-4 text-gray-500 font-medium bg-gray-50 ${LOCKED_COL_CLASSES[0]} ${TOTALS_ROW_LOCKED_CELL_BORDER}`}
       >
         ユーザー月合計
       </td>
-      {users.map((user, index) => {
+      {users.map((user) => {
         const total = userTotals.get(user.user_id) ?? 0;
         const overAllocated = total > MAX_PERCENTAGE_PER_MONTH;
         return (
           <td
             key={user.user_id}
-            className={`py-2 px-1 text-center font-medium tabular-nums whitespace-nowrap ${TOTALS_ROW_CELL_BORDER} ${userColClass(index)} ${overAllocated ? "text-red-700" : "text-gray-700"}`}
+            className={`py-2 px-1 text-center font-medium tabular-nums whitespace-nowrap ${TOTALS_ROW_CELL_BORDER} ${USER_COL_CLASS} ${overAllocated ? "text-red-700" : "text-gray-700"}`}
             title={overAllocated ? `${total}% — 100%を超えています` : undefined}
           >
             {total}%{overAllocated ? " ⚠" : ""}
