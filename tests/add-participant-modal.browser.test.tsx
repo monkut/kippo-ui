@@ -3,8 +3,9 @@ import { createRoot } from "react-dom/client";
 import type { KippoProject, ProjectMonthlyAssignment } from "~/lib/api/generated/models";
 import { addMonths, firstOfMonth, formatMonth, lastOfMonth } from "~/lib/dates";
 
-// 参加者を追加: the user picker lists only real org members (never the per-org "(unassigned)"
-// placeholder or system accounts), searches by name / username / GitHub login, and shows the
+// 参加者を追加: the user picker lists the members the project members endpoint returns (the backend
+// excludes the "(unassigned)" placeholder and non-assignable members, kiconiaworks/kippo#102),
+// searches by name / username / GitHub login, and shows the
 // selected user's assignments for the first added month with a total that follows the input.
 
 const api = vi.hoisted(() => ({
@@ -31,13 +32,6 @@ vi.mock("~/lib/api/generated/projects/projects", async (importOriginal) => ({
           display_name: "カイセイ 出口 (ka714)",
           github_login: "ka714",
         },
-        {
-          user_id: "u-unassigned",
-          username: "unassigned-kiconiaworks",
-          display_name: "(unassigned)",
-          github_login: "unassigned-kiconiaworks",
-        },
-        { user_id: "u-admin", username: "admin", display_name: "admin", github_login: "" },
       ],
     },
   }),
@@ -149,13 +143,10 @@ describe("AddParticipantModal user picker", () => {
     container.remove();
   });
 
-  test("lists only org members: no (unassigned) placeholder or system accounts", async () => {
+  test("lists the members the endpoint returns", async () => {
     await openModal();
     await search("");
-    const texts = optionTexts();
-    expect(texts).toHaveLength(2);
-    expect(texts.join()).not.toContain("(unassigned)");
-    expect(texts.join()).not.toContain("admin");
+    expect(optionTexts()).toHaveLength(2);
   });
 
   test.each([
