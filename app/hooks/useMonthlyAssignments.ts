@@ -10,8 +10,8 @@ import { organizationsMembersRetrieve } from "~/lib/api/generated/organizations/
 import { projectsEffortSeriesList } from "~/lib/api/generated/projects/projects";
 import { fetchAllMonthlyAssignments, fetchAllProjects } from "~/lib/api/pagination";
 import {
-  isExcludedUsername,
   isProjectInMonthWindow,
+  isUnassignedUsername,
   MATRIX_MIN_CONFIDENCE,
 } from "~/components/project-assignments/utils";
 
@@ -100,14 +100,10 @@ function useMembersForMonth(
     [projects],
   );
 
-  const query = useApiQuery(
-    async () => {
-      const orgMembers = await fetchOrgMembersForProjects(projects, month);
-      return orgMembers.filter((m) => !isExcludedUsername(m.username));
-    },
-    [orgKey, month],
-    { enabled: orgKey !== "", keepPreviousData: true },
-  );
+  const query = useApiQuery(() => fetchOrgMembersForProjects(projects, month), [orgKey, month], {
+    enabled: orgKey !== "",
+    keepPreviousData: true,
+  });
 
   return {
     members: query.data ?? NO_MEMBERS,
@@ -129,7 +125,7 @@ function useAssignmentsForMonth(month: string) {
   const refresh = useCallback(async () => {
     try {
       const data = await fetchAllMonthlyAssignments({ month });
-      setAssignments(data.filter((a) => !isExcludedUsername(a.user_username)));
+      setAssignments(data.filter((a) => !isUnassignedUsername(a.user_username)));
       setError("");
     } catch {
       setError(FETCH_ERROR);
@@ -142,7 +138,7 @@ function useAssignmentsForMonth(month: string) {
     (async () => {
       try {
         const data = await fetchAllMonthlyAssignments({ month });
-        if (alive) setAssignments(data.filter((a) => !isExcludedUsername(a.user_username)));
+        if (alive) setAssignments(data.filter((a) => !isUnassignedUsername(a.user_username)));
       } catch {
         if (alive) setError(FETCH_ERROR);
       } finally {

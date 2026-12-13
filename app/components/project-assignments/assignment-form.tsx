@@ -3,14 +3,13 @@ import { useEffect, useId, useMemo, useState } from "react";
 import type { OrganizationMember } from "~/lib/api/generated/models";
 import { projectsMembersRetrieve } from "~/lib/api/generated/projects/projects";
 import { memberMatchesQuery } from "./member-search";
-import { isExcludedUsername, memberDisplayName } from "./utils";
+import { memberDisplayName } from "./utils";
 
 export function orderMembersForPicker(
   members: OrganizationMember[],
   effortUsernames: ReadonlySet<string>,
 ): OrganizationMember[] {
-  const filtered = members.filter((m) => !isExcludedUsername(m.username));
-  return [...filtered].sort((a, b) => {
+  return [...members].sort((a, b) => {
     const aHasEffort = effortUsernames.has(a.username) ? 0 : 1;
     const bHasEffort = effortUsernames.has(b.username) ? 0 : 1;
     if (aHasEffort !== bHasEffort) return aHasEffort - bHasEffort;
