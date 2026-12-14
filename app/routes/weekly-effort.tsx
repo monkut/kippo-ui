@@ -10,7 +10,7 @@ import { WeeklyEffortForm } from "~/components/weekly-effort/WeeklyEffortForm";
 import { HolidayModal } from "~/components/weekly-effort/HolidayModal";
 import { RequestUnlockModal } from "~/components/weekly-effort/RequestUnlockModal";
 import { createEmptyEntry, getPreviousWeekStartDate } from "~/components/weekly-effort/utils";
-import { formatPersonalHolidaySpan } from "~/lib/holidays";
+import { CALENDAR_HOLIDAY_CLASSES, formatPersonalHolidaySpan } from "~/lib/holidays";
 import { readStoredUsername } from "~/lib/auth-context";
 import type { FormEntry } from "~/components/weekly-effort/types";
 import { useWeeklyEffort } from "~/hooks/useWeeklyEffort";
@@ -175,7 +175,7 @@ export default function WeeklyEffort() {
                         {weekPublicHolidays.map((h) => (
                           <span
                             key={h.key}
-                            className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-red-100 text-red-800"
+                            className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${CALENDAR_HOLIDAY_CLASSES[h.kind].chip}`}
                             title={h.name}
                           >
                             {h.day.substring(5)} {h.name}
@@ -204,8 +204,14 @@ export default function WeeklyEffort() {
                 />
                 <div className="mt-3 flex gap-4 text-xs">
                   <div className="flex items-center gap-1">
-                    <span className="w-3 h-3 rounded bg-red-100 border border-red-300" />
-                    <span className="text-gray-600">祝日・会社休日</span>
+                    <span className={`w-3 h-3 rounded ${CALENDAR_HOLIDAY_CLASSES.public.legend}`} />
+                    <span className="text-gray-600">祝日</span>
+                  </div>
+                  <div className="flex items-center gap-1">
+                    <span
+                      className={`w-3 h-3 rounded ${CALENDAR_HOLIDAY_CLASSES.organization.legend}`}
+                    />
+                    <span className="text-gray-600">会社休日</span>
                   </div>
                   <div className="flex items-center gap-1">
                     <span className="w-3 h-3 rounded bg-purple-100 border border-purple-300" />

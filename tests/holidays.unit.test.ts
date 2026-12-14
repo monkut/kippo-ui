@@ -158,14 +158,14 @@ describe("toCalendarHolidays (kiconiaworks/kippo#107)", () => {
     expect(
       toCalendarHolidays([pub(1, "2027-01-11", "成人の日")], [org(7, "2026-12-28", "冬休み")]),
     ).toEqual([
-      { key: "org-7", day: "2026-12-28", name: "冬休み" },
-      { key: "pub-1", day: "2027-01-11", name: "成人の日" },
+      { key: "org-7", day: "2026-12-28", name: "冬休み", kind: "organization" },
+      { key: "pub-1", day: "2027-01-11", name: "成人の日", kind: "public" },
     ]);
   });
 
   test("one entry per day: the public holiday wins", () => {
     expect(
       toCalendarHolidays([pub(1, "2027-01-01", "元日")], [org(8, "2027-01-01", "冬休み")]),
-    ).toEqual([{ key: "pub-1", day: "2027-01-01", name: "元日" }]);
+    ).toEqual([{ key: "pub-1", day: "2027-01-01", name: "元日", kind: "public" }]);
   });
 });
