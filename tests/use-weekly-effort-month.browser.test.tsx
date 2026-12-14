@@ -73,6 +73,9 @@ vi.mock("~/lib/api/generated/personal-holidays/personal-holidays", () => ({
 vi.mock("~/lib/api/generated/public-holidays/public-holidays", () => ({
   publicHolidaysList: vi.fn(() => Promise.resolve({ data: { results: [] } })),
 }));
+vi.mock("~/lib/api/generated/organization-holidays/organization-holidays", () => ({
+  organizationHolidaysList: vi.fn(() => Promise.resolve({ data: { results: [] } })),
+}));
 vi.mock("~/lib/api/generated/weekly-effort/weekly-effort", () => ({
   weeklyEffortExpectedHoursRetrieve: vi.fn(() =>
     Promise.resolve({ status: 200, data: { expected_hours: 40 } }),

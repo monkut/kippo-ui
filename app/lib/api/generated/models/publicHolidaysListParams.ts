@@ -8,6 +8,10 @@
 
 export type PublicHolidaysListParams = {
 /**
+ * ISO-3166 alpha-3 code. Superusers only; other users always get their holiday_country.
+ */
+country?: string;
+/**
  * Filter by day >= date (YYYY-MM-DD format)
  */
 day_gte?: string;

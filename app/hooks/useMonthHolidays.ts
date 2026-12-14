@@ -1,17 +1,27 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { personalHolidaysList } from "~/lib/api/generated/personal-holidays/personal-holidays";
+import { organizationHolidaysList } from "~/lib/api/generated/organization-holidays/organization-holidays";
 import { publicHolidaysList } from "~/lib/api/generated/public-holidays/public-holidays";
-import type { PersonalHoliday, PublicHoliday } from "~/lib/api/generated/models";
+import type {
+  OrganizationHoliday,
+  PersonalHoliday,
+  PublicHoliday,
+} from "~/lib/api/generated/models";
 import { readList } from "~/lib/api/read-list";
 import { formatDateKey } from "~/lib/dates";
-import { personalHolidayQueryRange, personalHolidaysOverlapping } from "~/lib/holidays";
+import {
+  type CalendarHoliday,
+  personalHolidayQueryRange,
+  personalHolidaysOverlapping,
+  toCalendarHolidays,
+} from "~/lib/holidays";
 import { monthDateRange } from "~/components/weekly-effort/utils";
 
 export type UseMonthHolidaysReturn = {
   monthPersonalHolidays: PersonalHoliday[];
-  monthPublicHolidays: PublicHoliday[];
+  monthPublicHolidays: CalendarHoliday[];
   weekPersonalHolidays: PersonalHoliday[];
-  weekPublicHolidays: PublicHoliday[];
+  weekPublicHolidays: CalendarHoliday[];
   isLoadingMonthHolidays: boolean;
   /** Force a refetch for the given date's month (used after a holiday is created / edited). */
   refresh: (dateStr: string) => Promise<void>;
@@ -23,7 +33,7 @@ export type UseMonthHolidaysReturn = {
  */
 export function useMonthHolidays(weekStart: string, enabled: boolean): UseMonthHolidaysReturn {
   const [monthPersonalHolidays, setMonthPersonalHolidays] = useState<PersonalHoliday[]>([]);
-  const [monthPublicHolidays, setMonthPublicHolidays] = useState<PublicHoliday[]>([]);
+  const [monthPublicHolidays, setMonthPublicHolidays] = useState<CalendarHoliday[]>([]);
   const [isLoadingMonthHolidays, setIsLoadingMonthHolidays] = useState(false);
   const lastFetchedMonthRef = useRef<string | null>(null);
 
@@ -36,15 +46,21 @@ export function useMonthHolidays(weekStart: string, enabled: boolean): UseMonthH
       // even though it covers days in this one (#133). Overlap is re-checked here.
       const personalRange = personalHolidayQueryRange(dayGte, dayLte);
 
-      const [personalRes, publicRes] = await Promise.all([
+      const [personalRes, publicRes, organizationRes] = await Promise.all([
         personalHolidaysList({ day_gte: personalRange.dayGte, day_lte: personalRange.dayLte }),
         publicHolidaysList({ day_gte: dayGte, day_lte: dayLte }),
+        organizationHolidaysList({ day_gte: dayGte, day_lte: dayLte, page_size: 100 }),
       ]);
 
       setMonthPersonalHolidays(
         personalHolidaysOverlapping(readList<PersonalHoliday>(personalRes.data), dayGte, dayLte),
       );
-      setMonthPublicHolidays(readList<PublicHoliday>(publicRes.data));
+      setMonthPublicHolidays(
+        toCalendarHolidays(
+          readList<PublicHoliday>(publicRes.data),
+          readList<OrganizationHoliday>(organizationRes.data),
+        ),
+      );
       lastFetchedMonthRef.current = dateStr.substring(0, 7);
     } catch {
       setMonthPersonalHolidays([]);

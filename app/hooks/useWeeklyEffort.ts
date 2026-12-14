@@ -4,12 +4,12 @@ import type {
   PersonalHoliday,
   ProjectMonthlyAssignment,
   ProjectWeeklyEffort,
-  PublicHoliday,
 } from "~/lib/api/generated/models";
 import type { FormEntry } from "~/components/weekly-effort/types";
 import { useWeekEntries } from "~/hooks/useWeekEntries";
 import { useMonthlyEffort } from "~/hooks/useMonthlyEffort";
 import { useMonthHolidays } from "~/hooks/useMonthHolidays";
+import type { CalendarHoliday } from "~/lib/holidays";
 
 export type UseWeeklyEffortReturn = {
   isLoading: boolean;
@@ -29,9 +29,9 @@ export type UseWeeklyEffortReturn = {
   expectedHours: number | null;
   missingWeeks: string[];
   weekPersonalHolidays: PersonalHoliday[];
-  weekPublicHolidays: PublicHoliday[];
+  weekPublicHolidays: CalendarHoliday[];
   monthPersonalHolidays: PersonalHoliday[];
-  monthPublicHolidays: PublicHoliday[];
+  monthPublicHolidays: CalendarHoliday[];
   isLoadingMonthHolidays: boolean;
   templateEntries: FormEntry[];
   createEntries: (entries: FormEntry[], weekStart: string) => Promise<boolean>;
