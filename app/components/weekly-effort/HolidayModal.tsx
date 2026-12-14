@@ -12,6 +12,7 @@ import type {
 } from "~/lib/api/generated/models";
 import { readList } from "~/lib/api/read-list";
 import {
+  CALENDAR_HOLIDAY_CLASSES,
   type CalendarHoliday,
   personalHolidayQueryRange,
   personalHolidaysOverlapping,
@@ -137,8 +138,16 @@ export function HolidayModal({ open, initialDate, onClose, onHolidayCreated }: H
 
             <div className="flex gap-4 text-xs">
               <div className="flex items-center gap-1">
-                <span className="w-3 h-3 rounded-full bg-red-100 border border-red-300" />
-                <span className="text-gray-600">祝日・会社休日</span>
+                <span
+                  className={`w-3 h-3 rounded-full ${CALENDAR_HOLIDAY_CLASSES.public.legend}`}
+                />
+                <span className="text-gray-600">祝日</span>
+              </div>
+              <div className="flex items-center gap-1">
+                <span
+                  className={`w-3 h-3 rounded-full ${CALENDAR_HOLIDAY_CLASSES.organization.legend}`}
+                />
+                <span className="text-gray-600">会社休日</span>
               </div>
               <div className="flex items-center gap-1">
                 <span className="w-3 h-3 rounded-full bg-purple-100 border border-purple-300" />
