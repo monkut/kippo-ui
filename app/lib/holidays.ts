@@ -95,18 +95,44 @@ export function formatPersonalHolidaySpan(holiday: PersonalHoliday): string {
 
 /** A whole day off shown on the weekly-effort calendars: a public holiday (祝日) or an
  * organization holiday (会社休日, kiconiaworks/kippo#107). */
-export type CalendarHoliday = { key: string; day: string; name: string };
+export type CalendarHoliday = {
+  key: string;
+  day: string;
+  name: string;
+  kind: "public" | "organization";
+};
+
+/** Calendar colors per holiday kind: 祝日 red, 会社休日 teal (個人休日 is purple). */
+export const CALENDAR_HOLIDAY_CLASSES: Record<
+  CalendarHoliday["kind"],
+  { day: string; hover: string; text: string; legend: string; chip: string }
+> = {
+  public: {
+    day: "bg-red-100",
+    hover: "hover:bg-red-200",
+    text: "text-red-700",
+    legend: "bg-red-100 border border-red-300",
+    chip: "bg-red-100 text-red-800",
+  },
+  organization: {
+    day: "bg-teal-100",
+    hover: "hover:bg-teal-200",
+    text: "text-teal-700",
+    legend: "bg-teal-100 border border-teal-300",
+    chip: "bg-teal-100 text-teal-800",
+  },
+};
 
 /** Public and organization holidays as one list sorted by day, one entry per day (a public
- * holiday's name wins over an organization holiday on the same day). */
+ * holiday wins over an organization holiday on the same day, and is shown as 祝日). */
 export function toCalendarHolidays(
   publicHolidays: PublicHoliday[],
   organizationHolidays: OrganizationHoliday[],
 ): CalendarHoliday[] {
   const byDay = new Map<string, CalendarHoliday>();
   for (const h of organizationHolidays)
-    byDay.set(h.day, { key: `org-${h.id}`, day: h.day, name: h.name });
+    byDay.set(h.day, { key: `org-${h.id}`, day: h.day, name: h.name, kind: "organization" });
   for (const h of publicHolidays)
-    byDay.set(h.day, { key: `pub-${h.id}`, day: h.day, name: h.name });
+    byDay.set(h.day, { key: `pub-${h.id}`, day: h.day, name: h.name, kind: "public" });
   return [...byDay.values()].sort((a, b) => a.day.localeCompare(b.day));
 }

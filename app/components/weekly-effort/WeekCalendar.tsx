@@ -2,7 +2,7 @@ import { memo, useMemo } from "react";
 import { formatDateKey } from "~/lib/dates";
 import { expandPersonalHolidayDates } from "~/lib/holidays";
 import type { PersonalHoliday } from "~/lib/api/generated/models";
-import type { CalendarHoliday } from "~/lib/holidays";
+import { CALENDAR_HOLIDAY_CLASSES, type CalendarHoliday } from "~/lib/holidays";
 
 type WeekCalendarProps = {
   weekStart: string;
@@ -73,12 +73,8 @@ function WeekCalendarImpl({
     () => expandPersonalHolidayDates(personalHolidays),
     [personalHolidays],
   );
-  const publicHolidayDates = useMemo(
-    () => new Set(publicHolidays.map((h) => h.day)),
-    [publicHolidays],
-  );
-  const publicHolidayNames = useMemo(
-    () => new Map(publicHolidays.map((h) => [h.day, h.name])),
+  const holidayByDay = useMemo(
+    () => new Map(publicHolidays.map((h) => [h.day, h])),
     [publicHolidays],
   );
 
@@ -135,18 +131,17 @@ function WeekCalendarImpl({
                 const isCurrentMonth = date.getMonth() === month;
                 const isToday = date.toDateString() === new Date().toDateString();
                 const dateStr = formatDateKey(date);
-                const isPublicHoliday = publicHolidayDates.has(dateStr);
+                const holiday = holidayByDay.get(dateStr);
                 const isPersonalHoliday = personalHolidayDates.has(dateStr);
-                const holidayName = publicHolidayNames.get(dateStr);
 
                 let textClass = "text-gray-700";
                 let bgClass = "";
 
                 if (!isCurrentMonth) {
                   textClass = "text-gray-300";
-                } else if (isPublicHoliday) {
-                  textClass = "text-red-700 font-medium";
-                  bgClass = "bg-red-100 rounded";
+                } else if (holiday) {
+                  textClass = `${CALENDAR_HOLIDAY_CLASSES[holiday.kind].text} font-medium`;
+                  bgClass = `${CALENDAR_HOLIDAY_CLASSES[holiday.kind].day} rounded`;
                 } else if (isPersonalHoliday) {
                   textClass = "text-purple-700 font-medium";
                   bgClass = "bg-purple-100 rounded";
@@ -162,7 +157,7 @@ function WeekCalendarImpl({
                   <div
                     key={dayIdx}
                     className={`text-center text-sm py-1.5 ${textClass} ${bgClass}`}
-                    title={holidayName || undefined}
+                    title={holiday?.name}
                   >
                     {date.getDate()}
                   </div>

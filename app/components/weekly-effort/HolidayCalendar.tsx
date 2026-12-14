@@ -2,7 +2,7 @@ import { memo, useMemo } from "react";
 import { formatDateKey } from "~/lib/dates";
 import { expandPersonalHolidayDates } from "~/lib/holidays";
 import type { PersonalHoliday } from "~/lib/api/generated/models";
-import type { CalendarHoliday } from "~/lib/holidays";
+import { CALENDAR_HOLIDAY_CLASSES, type CalendarHoliday } from "~/lib/holidays";
 
 type HolidayCalendarProps = {
   selectedDate: string;
@@ -72,12 +72,8 @@ function HolidayCalendarImpl({
     () => expandPersonalHolidayDates(personalHolidays),
     [personalHolidays],
   );
-  const publicHolidayDates = useMemo(
-    () => new Set(publicHolidays.map((h) => h.day)),
-    [publicHolidays],
-  );
-  const publicHolidayNames = useMemo(
-    () => new Map(publicHolidays.map((h) => [h.day, h.name])),
+  const holidayByDay = useMemo(
+    () => new Map(publicHolidays.map((h) => [h.day, h])),
     [publicHolidays],
   );
 
@@ -152,17 +148,16 @@ function HolidayCalendarImpl({
               const isCurrentMonth = day.getMonth() === month;
               const isSelected = dateStr === selectedDate;
               const isPersonalHoliday = personalHolidayDates.has(dateStr);
-              const isPublicHoliday = publicHolidayDates.has(dateStr);
-              const publicHolidayName = publicHolidayNames.get(dateStr);
+              const holiday = holidayByDay.get(dateStr);
               const dayOfWeek = day.getDay();
               const isWeekend = dayOfWeek === 0 || dayOfWeek === 6;
 
               let bgClass = "bg-white hover:bg-gray-100";
               let textClass = isCurrentMonth ? "text-gray-900" : "text-gray-300";
 
-              if (isPublicHoliday && isCurrentMonth) {
-                bgClass = "bg-red-100 hover:bg-red-200";
-                textClass = "text-red-700";
+              if (holiday && isCurrentMonth) {
+                bgClass = `${CALENDAR_HOLIDAY_CLASSES[holiday.kind].day} ${CALENDAR_HOLIDAY_CLASSES[holiday.kind].hover}`;
+                textClass = CALENDAR_HOLIDAY_CLASSES[holiday.kind].text;
               } else if (isPersonalHoliday && isCurrentMonth) {
                 bgClass = "bg-purple-100 hover:bg-purple-200";
                 textClass = "text-purple-700";
@@ -181,7 +176,7 @@ function HolidayCalendarImpl({
                   type="button"
                   onClick={() => onDateSelect(dateStr)}
                   disabled={disabled}
-                  title={publicHolidayName || undefined}
+                  title={holiday?.name}
                   className={`p-2 text-sm rounded ${bgClass} ${textClass} disabled:opacity-50`}
                 >
                   {day.getDate()}
