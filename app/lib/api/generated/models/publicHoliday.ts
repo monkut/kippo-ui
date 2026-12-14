@@ -9,12 +9,15 @@
 /**
  * Serializer for PublicHoliday model.
 
-Returns public holidays for the authenticated user's holiday_country.
+Read: the public holidays of a country. Write (create): `country` is the ISO-3166 alpha-3 code.
  */
 export interface PublicHoliday {
   readonly id: number;
-  /** Holiday Name */
-  readonly name: string;
-  readonly day: string;
+  /**
+     * Holiday Name
+     * @maxLength 150
+     */
+  name: string;
+  day: string;
   readonly country_name: string;
 }

@@ -3,10 +3,20 @@ import {
   personalHolidaysCreate,
   personalHolidaysList,
 } from "~/lib/api/generated/personal-holidays/personal-holidays";
+import { organizationHolidaysList } from "~/lib/api/generated/organization-holidays/organization-holidays";
 import { publicHolidaysList } from "~/lib/api/generated/public-holidays/public-holidays";
-import type { PersonalHoliday, PublicHoliday } from "~/lib/api/generated/models";
+import type {
+  OrganizationHoliday,
+  PersonalHoliday,
+  PublicHoliday,
+} from "~/lib/api/generated/models";
 import { readList } from "~/lib/api/read-list";
-import { personalHolidayQueryRange, personalHolidaysOverlapping } from "~/lib/holidays";
+import {
+  type CalendarHoliday,
+  personalHolidayQueryRange,
+  personalHolidaysOverlapping,
+  toCalendarHolidays,
+} from "~/lib/holidays";
 import { HolidayCalendar } from "./HolidayCalendar";
 import { monthDateRange } from "./utils";
 
@@ -24,7 +34,7 @@ export function HolidayModal({ open, initialDate, onClose, onHolidayCreated }: H
   const [holidayError, setHolidayError] = useState("");
   const [isLoadingHolidays, setIsLoadingHolidays] = useState(false);
   const [existingPersonalHolidays, setExistingPersonalHolidays] = useState<PersonalHoliday[]>([]);
-  const [publicHolidays, setPublicHolidays] = useState<PublicHoliday[]>([]);
+  const [publicHolidays, setPublicHolidays] = useState<CalendarHoliday[]>([]);
 
   const fetchHolidaysForMonth = async (dateStr: string) => {
     setIsLoadingHolidays(true);
@@ -34,15 +44,21 @@ export function HolidayModal({ open, initialDate, onClose, onHolidayCreated }: H
       // and shown as taken — otherwise those days look free and invite a duplicate (#133).
       const personalRange = personalHolidayQueryRange(dayGte, dayLte);
 
-      const [personalRes, publicRes] = await Promise.all([
+      const [personalRes, publicRes, organizationRes] = await Promise.all([
         personalHolidaysList({ day_gte: personalRange.dayGte, day_lte: personalRange.dayLte }),
         publicHolidaysList({ day_gte: dayGte, day_lte: dayLte }),
+        organizationHolidaysList({ day_gte: dayGte, day_lte: dayLte, page_size: 100 }),
       ]);
 
       setExistingPersonalHolidays(
         personalHolidaysOverlapping(readList<PersonalHoliday>(personalRes.data), dayGte, dayLte),
       );
-      setPublicHolidays(readList<PublicHoliday>(publicRes.data));
+      setPublicHolidays(
+        toCalendarHolidays(
+          readList<PublicHoliday>(publicRes.data),
+          readList<OrganizationHoliday>(organizationRes.data),
+        ),
+      );
     } catch {
       // Failed to fetch holidays, continue without them
     } finally {
@@ -122,7 +138,7 @@ export function HolidayModal({ open, initialDate, onClose, onHolidayCreated }: H
             <div className="flex gap-4 text-xs">
               <div className="flex items-center gap-1">
                 <span className="w-3 h-3 rounded-full bg-red-100 border border-red-300" />
-                <span className="text-gray-600">祝日</span>
+                <span className="text-gray-600">祝日・会社休日</span>
               </div>
               <div className="flex items-center gap-1">
                 <span className="w-3 h-3 rounded-full bg-purple-100 border border-purple-300" />

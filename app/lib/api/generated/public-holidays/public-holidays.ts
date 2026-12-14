@@ -8,6 +8,7 @@
 import type {
   PaginatedPublicHolidayList,
   PublicHoliday,
+  PublicHolidayRequest,
   PublicHolidaysListParams
 } from '../models';
 
@@ -16,15 +17,17 @@ import { customFetch } from '../../custom-fetch';
 /**
  * ViewSet for PublicHoliday model (祝日).
 
-Read-only access to public holidays for the authenticated user's holiday_country.
+Public holidays of the authenticated user's holiday_country. A superuser may read another
+country's with `country`, and create holidays.
 
 **Filtering:**
 - day_gte: Filter by day greater than or equal to date (YYYY-MM-DD)
 - day_lte: Filter by day less than or equal to date (YYYY-MM-DD)
+- country: ISO-3166 alpha-3 code (superusers only; others always get their holiday_country)
 
 **Permissions:**
-- Read only: Authenticated users
-- Returns holidays for user's holiday_country only
+- Read: Authenticated users (their holiday_country only)
+- Create (POST): Superusers. `country` is the ISO-3166 alpha-3 code; one holiday per country and day
  */
 export type publicHolidaysListResponse200 = {
   data: PaginatedPublicHolidayList
@@ -68,15 +71,65 @@ export const publicHolidaysList = async (params?: PublicHolidaysListParams, opti
 /**
  * ViewSet for PublicHoliday model (祝日).
 
-Read-only access to public holidays for the authenticated user's holiday_country.
+Public holidays of the authenticated user's holiday_country. A superuser may read another
+country's with `country`, and create holidays.
 
 **Filtering:**
 - day_gte: Filter by day greater than or equal to date (YYYY-MM-DD)
 - day_lte: Filter by day less than or equal to date (YYYY-MM-DD)
+- country: ISO-3166 alpha-3 code (superusers only; others always get their holiday_country)
 
 **Permissions:**
-- Read only: Authenticated users
-- Returns holidays for user's holiday_country only
+- Read: Authenticated users (their holiday_country only)
+- Create (POST): Superusers. `country` is the ISO-3166 alpha-3 code; one holiday per country and day
+ */
+export type publicHolidaysCreateResponse201 = {
+  data: PublicHoliday
+  status: 201
+}
+
+export type publicHolidaysCreateResponseSuccess = (publicHolidaysCreateResponse201) & {
+  headers: Headers;
+};
+;
+
+export type publicHolidaysCreateResponse = (publicHolidaysCreateResponseSuccess)
+
+export const getPublicHolidaysCreateUrl = () => {
+
+
+
+
+  return `/api/public-holidays/`
+}
+
+export const publicHolidaysCreate = async (publicHolidayRequest: PublicHolidayRequest, options?: RequestInit): Promise<publicHolidaysCreateResponse> => {
+
+  return customFetch<publicHolidaysCreateResponse>(getPublicHolidaysCreateUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(
+      publicHolidayRequest,)
+  }
+);}
+
+
+/**
+ * ViewSet for PublicHoliday model (祝日).
+
+Public holidays of the authenticated user's holiday_country. A superuser may read another
+country's with `country`, and create holidays.
+
+**Filtering:**
+- day_gte: Filter by day greater than or equal to date (YYYY-MM-DD)
+- day_lte: Filter by day less than or equal to date (YYYY-MM-DD)
+- country: ISO-3166 alpha-3 code (superusers only; others always get their holiday_country)
+
+**Permissions:**
+- Read: Authenticated users (their holiday_country only)
+- Create (POST): Superusers. `country` is the ISO-3166 alpha-3 code; one holiday per country and day
  */
 export type publicHolidaysRetrieveResponse200 = {
   data: PublicHoliday

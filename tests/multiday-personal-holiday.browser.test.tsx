@@ -22,6 +22,9 @@ vi.mock("~/lib/api/generated/personal-holidays/personal-holidays", () => ({
 vi.mock("~/lib/api/generated/public-holidays/public-holidays", () => ({
   publicHolidaysList: vi.fn(() => Promise.resolve({ data: { results: [] } })),
 }));
+vi.mock("~/lib/api/generated/organization-holidays/organization-holidays", () => ({
+  organizationHolidaysList: vi.fn(() => Promise.resolve({ data: { results: [] } })),
+}));
 
 import { WeekCalendar } from "~/components/weekly-effort/WeekCalendar";
 import { HolidayCalendar } from "~/components/weekly-effort/HolidayCalendar";

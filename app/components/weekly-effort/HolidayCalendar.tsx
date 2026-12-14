@@ -1,13 +1,14 @@
 import { memo, useMemo } from "react";
 import { formatDateKey } from "~/lib/dates";
 import { expandPersonalHolidayDates } from "~/lib/holidays";
-import type { PersonalHoliday, PublicHoliday } from "~/lib/api/generated/models";
+import type { PersonalHoliday } from "~/lib/api/generated/models";
+import type { CalendarHoliday } from "~/lib/holidays";
 
 type HolidayCalendarProps = {
   selectedDate: string;
   onDateSelect: (date: string) => void;
   personalHolidays: PersonalHoliday[];
-  publicHolidays: PublicHoliday[];
+  publicHolidays: CalendarHoliday[];
   disabled?: boolean;
 };
 

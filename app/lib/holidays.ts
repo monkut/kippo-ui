@@ -8,7 +8,11 @@
 // All arithmetic goes through local-time `Date` + `formatDateKey`; `toISOString()`
 // would shift the date a day earlier for any JST time before 09:00 (#52).
 
-import type { PersonalHoliday } from "~/lib/api/generated/models";
+import type {
+  OrganizationHoliday,
+  PersonalHoliday,
+  PublicHoliday,
+} from "~/lib/api/generated/models";
 import { formatDateKey } from "~/lib/dates";
 
 /**
@@ -87,4 +91,22 @@ export function formatPersonalHolidaySpan(holiday: PersonalHoliday): string {
   const start = holiday.day.substring(5);
   if (holidayDuration(holiday) <= 1) return start;
   return `${start} 〜 ${personalHolidayEndKey(holiday).substring(5)}`;
+}
+
+/** A whole day off shown on the weekly-effort calendars: a public holiday (祝日) or an
+ * organization holiday (会社休日, kiconiaworks/kippo#107). */
+export type CalendarHoliday = { key: string; day: string; name: string };
+
+/** Public and organization holidays as one list sorted by day, one entry per day (a public
+ * holiday's name wins over an organization holiday on the same day). */
+export function toCalendarHolidays(
+  publicHolidays: PublicHoliday[],
+  organizationHolidays: OrganizationHoliday[],
+): CalendarHoliday[] {
+  const byDay = new Map<string, CalendarHoliday>();
+  for (const h of organizationHolidays)
+    byDay.set(h.day, { key: `org-${h.id}`, day: h.day, name: h.name });
+  for (const h of publicHolidays)
+    byDay.set(h.day, { key: `pub-${h.id}`, day: h.day, name: h.name });
+  return [...byDay.values()].sort((a, b) => a.day.localeCompare(b.day));
 }

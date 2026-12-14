@@ -1,5 +1,9 @@
 import { beforeAll, describe, expect, test } from "vitest";
-import type { PersonalHoliday } from "~/lib/api/generated/models";
+import type {
+  OrganizationHoliday,
+  PersonalHoliday,
+  PublicHoliday,
+} from "~/lib/api/generated/models";
 import {
   PERSONAL_HOLIDAY_LOOKBACK_DAYS,
   expandPersonalHolidayDates,
@@ -8,6 +12,7 @@ import {
   personalHolidayOverlaps,
   personalHolidayQueryRange,
   personalHolidaysOverlapping,
+  toCalendarHolidays,
 } from "~/lib/holidays";
 
 // Regression tests for issue #133 — multi-day personal holidays were treated as a
@@ -134,5 +139,33 @@ describe("personal-holiday span helpers", () => {
     test("multi-day renders the inclusive range", () => {
       expect(formatPersonalHolidaySpan(holiday("2026-08-03", 3))).toBe("08-03 〜 08-05");
     });
+  });
+});
+
+describe("toCalendarHolidays (kiconiaworks/kippo#107)", () => {
+  const pub = (id: number, day: string, name: string) =>
+    ({ id, day, name, country_name: "Japan" }) as unknown as PublicHoliday;
+  const org = (id: number, day: string, name: string) =>
+    ({
+      id,
+      day,
+      name,
+      organization: "o1",
+      organization_name: "KiconiaWorks",
+    }) as OrganizationHoliday;
+
+  test("merges public and organization holidays, sorted by day", () => {
+    expect(
+      toCalendarHolidays([pub(1, "2027-01-11", "成人の日")], [org(7, "2026-12-28", "冬休み")]),
+    ).toEqual([
+      { key: "org-7", day: "2026-12-28", name: "冬休み" },
+      { key: "pub-1", day: "2027-01-11", name: "成人の日" },
+    ]);
+  });
+
+  test("one entry per day: the public holiday wins", () => {
+    expect(
+      toCalendarHolidays([pub(1, "2027-01-01", "元日")], [org(8, "2027-01-01", "冬休み")]),
+    ).toEqual([{ key: "pub-1", day: "2027-01-01", name: "元日" }]);
   });
 });
