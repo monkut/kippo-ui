@@ -23,8 +23,22 @@ const getBody = <T>(c: Response | Request): Promise<T> => {
   return c.text() as Promise<T>;
 };
 
+// A request path must stay a plain `/api/...` path: a route param such as `../..//evil.example`
+// (React Router decodes `%2F`) would otherwise resolve to another API path, or to a
+// protocol-relative `//host` URL that sends the bearer token to another origin.
+const DOT_SEGMENTS = new Set([".", "..", "%2e", "%2e%2e", ".%2e", "%2e."]);
+
+export const assertSafeApiPath = (contextUrl: string): void => {
+  const path = contextUrl.split(/[?#]/, 1)[0];
+  const hasDotSegment = path.split("/").some((segment) => DOT_SEGMENTS.has(segment.toLowerCase()));
+  if (!path.startsWith("/api/") || path.includes("//") || path.includes("\\") || hasDotSegment) {
+    throw new Error(`Refusing unsafe API path: ${contextUrl}`);
+  }
+};
+
 // NOTE: Update just base url
 const getUrl = (contextUrl: string): string => {
+  assertSafeApiPath(contextUrl);
   // Use relative URLs when served from same origin (no VITE_BASE_URL set)
   // This avoids CORS issues when UI is served from Django
   const baseUrl = import.meta.env.VITE_BASE_URL;
