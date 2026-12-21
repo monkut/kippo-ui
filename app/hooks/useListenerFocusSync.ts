@@ -34,14 +34,19 @@ export function useListenerFocusSync(
     }
     setState("pending");
     let cancelled = false;
+    // Aborted on the next slide change: a retrying POST for this slide must not land after the next one's.
+    const controller = new AbortController();
     const timer = setTimeout(async () => {
-      const result = await postListenerFocus({ url, apiKey }, projectId);
+      const result = await postListenerFocus({ url, apiKey }, projectId, fetch, {
+        signal: controller.signal,
+      });
       if (cancelled) return;
       setState(result === "ok" ? "synced" : result);
     }, LISTENER_FOCUS_DEBOUNCE_MS);
     return () => {
       cancelled = true;
       clearTimeout(timer);
+      controller.abort();
     };
   }, [enabled, url, apiKey, projectId]);
 

@@ -22,6 +22,21 @@ export const LISTENER_FOCUS_SYNC_STORAGE_KEY = "listenerFocusSync";
 export const LISTENER_FOCUS_PATH = "/sessions/current/focus";
 export const LISTENER_CLOSE_PATH = "/sessions/current/end";
 export const LISTENER_REQUEST_TIMEOUT_MS = 5000;
+/** Pause before each retry of a focus POST the listener could not take (busy, cold, network). */
+export const LISTENER_FOCUS_RETRY_DELAYS_MS = [500, 1500] as const;
+
+/** Throttled (429), timed out (408) or a server fault: the listener may take the same POST a moment later. */
+const isRetryableStatus = (status: number): boolean =>
+  status === 408 || status === 429 || status >= 500;
+
+const defaultSleep = (ms: number): Promise<void> =>
+  new Promise((resolve) => setTimeout(resolve, ms));
+
+export interface ListenerFocusOptions {
+  /** Aborted when the slide changes: stops the retries so an older slide never lands after a newer one. */
+  signal?: AbortSignal;
+  sleep?: (ms: number) => Promise<void>;
+}
 
 interface OrganizationLike {
   id?: unknown;
@@ -77,26 +92,44 @@ export function writeFocusSyncEnabled(enabled: boolean): void {
  * Tell the listener which project is on screen. Fire-and-forget semantics: never throws,
  * never blocks navigation. 404 = no open session on the listener, the normal state outside a
  * meeting. 409 = the project is not in the open session (added in kippo after it started); the
- * listener keeps that talk unassigned.
+ * listener keeps that talk unassigned. A throttled (429), timed-out or failed POST is retried
+ * after each of LISTENER_FOCUS_RETRY_DELAYS_MS (kiconia-kippo-listener#42) until `signal` aborts.
  */
 export async function postListenerFocus(
   config: ListenerConfig,
   projectId: string,
   fetchImpl: typeof fetch = fetch,
+  { signal, sleep = defaultSleep }: ListenerFocusOptions = {},
 ): Promise<ListenerFocusResult> {
+  for (let attempt = 0; ; attempt++) {
+    const result = await postListenerFocusOnce(config, projectId, fetchImpl, signal);
+    if (result !== "retry") return result;
+    if (attempt >= LISTENER_FOCUS_RETRY_DELAYS_MS.length || signal?.aborted) return "error";
+    await sleep(LISTENER_FOCUS_RETRY_DELAYS_MS[attempt]);
+    if (signal?.aborted) return "error";
+  }
+}
+
+async function postListenerFocusOnce(
+  config: ListenerConfig,
+  projectId: string,
+  fetchImpl: typeof fetch,
+  signal: AbortSignal | undefined,
+): Promise<ListenerFocusResult | "retry"> {
+  const timeout = AbortSignal.timeout(LISTENER_REQUEST_TIMEOUT_MS);
   try {
     const response = await fetchImpl(`${config.url}${LISTENER_FOCUS_PATH}`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-API-Key": config.apiKey },
       body: JSON.stringify({ project_id: projectId, source: "ui" }),
-      signal: AbortSignal.timeout(LISTENER_REQUEST_TIMEOUT_MS),
+      signal: signal ? AbortSignal.any([timeout, signal]) : timeout,
     });
     if (response.ok) return "ok";
     if (response.status === 404) return "no-session";
     if (response.status === 409) return "not-listed";
-    return "error";
+    return isRetryableStatus(response.status) ? "retry" : "error";
   } catch {
-    return "error";
+    return signal?.aborted ? "error" : "retry";
   }
 }
 
