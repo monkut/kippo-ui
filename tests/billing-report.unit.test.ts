@@ -255,4 +255,10 @@ describe("buildBillingCsv", () => {
     expect(csv).toContain("'@x");
     expect(csv).toContain("'-danger");
   });
+
+  test("quotes a field with a bare CR so text after it cannot start a new formula cell", () => {
+    const csv = buildBillingCsv([entry({ note: "x\r=1+1", project_name: "a\nb" })]);
+    expect(csv).toContain('"x\r=1+1"');
+    expect(csv).toContain('"a\nb"');
+  });
 });

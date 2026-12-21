@@ -229,7 +229,9 @@ function csvCell(value: string | number | null | undefined): string {
   // Neutralize CSV/formula injection: a leading =, +, -, @ (or tab/CR) makes spreadsheets evaluate
   // the cell as a formula. Prefix with an apostrophe so it renders as literal text.
   const guarded = /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
-  return /[",\n]/.test(guarded) ? `"${guarded.replace(/"/g, '""')}"` : guarded;
+  // Quote on CR as well as LF: a bare CR left unquoted starts a new row in Excel, so text after it
+  // would begin a fresh cell that the leading-character guard above never saw.
+  return /[",\r\n]/.test(guarded) ? `"${guarded.replace(/"/g, '""')}"` : guarded;
 }
 
 /** Serialize rows to CSV (no BOM — the download helper adds it for Excel). One row per entry,
