@@ -119,6 +119,10 @@ const refreshToken = async (): Promise<string | null> => {
 
       if (newAccessToken && typeof window !== "undefined") {
         localStorage.setItem("authToken", newAccessToken);
+        // kippo rotates refresh tokens and blacklists the used one: keep the new one for the next refresh
+        if (data.refresh) {
+          localStorage.setItem("refreshToken", data.refresh);
+        }
         return newAccessToken;
       }
     }
