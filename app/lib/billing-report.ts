@@ -99,9 +99,19 @@ export interface ProjectGroup {
   billingType: string; // 請求方法 (delivery/monthly) — contract-level, same for all entries
   pricingBasis: string; // fixed/effort — contract-level
   contractTotal: string | null; // 契約金額 (contract cost)
+  exceededAmount: number | null; // yen by which the logged effort is over 契約金額 (実績 contracts)
   contractEndDate: string | null; // 契約終了日 (contract end date)
   entries: BillingListEntry[]; // billing entries, 請求日 ascending (the fold-down detail)
   totals: BillingTotals; // count + summed billing entries (請求合計) + received/unreceived split
+}
+
+/** kiconiaworks/kippo#121. The published API schema does not have the field yet, and an older backend does
+ * not send it. TODO: read it directly after `pnpm update:api`. */
+function exceededAmountOf(row: BillingListEntry): number | null {
+  const { contract_exceeded_amount: exceeded } = row as {
+    contract_exceeded_amount?: string | null;
+  };
+  return exceeded ? Number(exceeded) : null;
 }
 
 /** One group per project (collapsed master row): its contract cost, summed billing entries, and
@@ -128,6 +138,7 @@ export function groupByProject(rows: BillingListEntry[]): ProjectGroup[] {
       billingType: head.billing_type,
       pricingBasis: head.pricing_basis,
       contractTotal: head.contract_total_amount,
+      exceededAmount: exceededAmountOf(head),
       contractEndDate: head.contract_end_date,
       entries,
       totals: summarize(entries),

@@ -75,6 +75,28 @@ export function buildContractRequest(form: ContractForm): KippoProjectContractRe
   };
 }
 
+/** Fields of kiconiaworks/kippo#121 that the published API schema does not have yet; absent on an older
+ * backend. TODO: drop this type after `pnpm update:api`. */
+type ContractWithExceededAmount = KippoProjectContract & { exceeded_amount?: string | null };
+
+const SPREAD_CONFIRMATION = [
+  "契約期間または契約金額が変更されています。",
+  "保存すると、残りの契約金額が新しい契約期間の各月に均等に振り分けられます。入金済・手動追加・調整済のエントリと、請求日を過ぎたエントリは変わりません。",
+  "新しい契約の場合は、契約を変更せずに新しいプロジェクトを作成してください。",
+  "このまま保存しますか？",
+].join("\n\n");
+
+/** True when saving `form` makes the backend spread what is left of the contract over the new period:
+ * a 月額 × 固定 contract whose period or amount changed (kiconiaworks/kippo#119). */
+export function spreadsRemainingAmount(saved: ContractForm, form: ContractForm): boolean {
+  if (form.billingType !== "monthly" || form.pricingBasis !== "fixed") return false;
+  return (
+    saved.startDate !== form.startDate ||
+    saved.endDate !== form.endDate ||
+    Number(saved.totalAmount) !== Number(form.totalAmount)
+  );
+}
+
 type UseProjectContractOptions = {
   projectId: string;
   /** Load the contract only once the viewer is signed in. */
@@ -98,6 +120,8 @@ export type ProjectContract = {
   setConfirmDelete: (value: boolean) => void;
   saving: boolean;
   error: string;
+  /** Yen by which the logged effort is over 契約金額 (実績 contracts), or null. */
+  exceededAmount: number | null;
   // 月額 only applies to effort (実績) + monthly (月額) contracts (mirrors the model/serializer).
   isEffortMonthly: boolean;
   // Validation mirrors the serializer (start<=end; total_amount required for fixed pricing).
@@ -122,12 +146,17 @@ export function useProjectContract({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [exceededAmount, setExceededAmount] = useState<number | null>(null);
+  const savedFormRef = useRef<ContractForm | null>(null);
   const callbacksRef = useRef({ onSaved, onDeleted });
   callbacksRef.current = { onSaved, onDeleted };
 
-  const applyContract = useCallback((contract: KippoProjectContract) => {
+  const applyContract = useCallback((contract: ContractWithExceededAmount) => {
     setContractId(contract.id);
-    setForm(contractFormFromContract(contract));
+    const savedForm = contractFormFromContract(contract);
+    savedFormRef.current = savedForm;
+    setForm(savedForm);
+    setExceededAmount(contract.exceeded_amount ? Number(contract.exceeded_amount) : null);
   }, []);
 
   // Load the contract — OneToOne, so the list holds at most one.
@@ -162,6 +191,10 @@ export function useProjectContract({
   const closeForm = useCallback(() => setShowForm(false), []);
 
   const save = useCallback(async () => {
+    const savedForm = savedFormRef.current;
+    if (contractId != null && savedForm && spreadsRemainingAmount(savedForm, form)) {
+      if (!window.confirm(SPREAD_CONFIRMATION)) return;
+    }
     setSaving(true);
     setError("");
     const body = buildContractRequest(form);
@@ -188,6 +221,8 @@ export function useProjectContract({
     try {
       throwOnError(await projectsContractDestroy(projectId, contractId));
       setContractId(null);
+      savedFormRef.current = null;
+      setExceededAmount(null);
       callbacksRef.current.onDeleted();
       setConfirmDelete(false);
       setShowForm(false);
@@ -215,6 +250,7 @@ export function useProjectContract({
     setConfirmDelete,
     saving,
     error,
+    exceededAmount,
     isEffortMonthly,
     dateRangeInvalid,
     totalRequired,

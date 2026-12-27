@@ -355,6 +355,11 @@ function ProjectRow({
         </td>
         <td className="px-4 py-2 text-right whitespace-nowrap text-gray-700">
           {formatJpy(group.contractTotal)}
+          {group.exceededAmount !== null && (
+            <div className="text-xs font-medium text-red-700">
+              ⚠ 実績が {formatJpy(group.exceededAmount)} 超過
+            </div>
+          )}
         </td>
         <td className="px-4 py-2 text-right text-gray-700">{group.totals.count}</td>
         <td className="px-4 py-2 text-right whitespace-nowrap font-medium text-gray-900">
