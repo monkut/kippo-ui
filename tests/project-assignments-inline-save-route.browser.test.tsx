@@ -174,4 +174,12 @@ describe("月別プロジェクト割当 inline save", () => {
     expect(container.querySelector('[role="alert"]')).toBeNull();
     expect(api.fetchCount).toBe(1);
   });
+
+  test("12.5 is not saved as 125: the cell stays open", async () => {
+    await editCell("12.5");
+    const input = container.querySelector<HTMLInputElement>("tbody input");
+    expect(input?.value).toBe("12.5");
+    expect(input?.validity.valid).toBe(false);
+    expect(api.fetchCount).toBe(1); // nothing saved, so nothing refreshed
+  });
 });

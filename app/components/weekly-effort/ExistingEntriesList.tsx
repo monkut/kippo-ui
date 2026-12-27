@@ -1,7 +1,8 @@
 import { memo, useState, type ReactNode } from "react";
 import type { ProjectWeeklyEffort } from "~/lib/api/generated/models";
 import { personalHolidaysCreate } from "~/lib/api/generated/personal-holidays/personal-holidays";
-import { HoursInput } from "./HoursInput";
+import { apiErrorMessage, throwOnError } from "~/lib/api/api-error";
+import { HoursInput, isHoursInputValid } from "./HoursInput";
 
 type ExistingEntriesListProps = {
   selectedWeekEntries: ProjectWeeklyEffort[];
@@ -48,6 +49,7 @@ function ExistingEntriesListImpl({
   const [inlineHolidayDate, setInlineHolidayDate] = useState("");
   const [inlineIsHalfDay, setInlineIsHalfDay] = useState(false);
   const [isSubmittingInlineHoliday, setIsSubmittingInlineHoliday] = useState(false);
+  const [inlineHolidayError, setInlineHolidayError] = useState("");
 
   const selectedWeekTotalHours = selectedWeekEntries.reduce((sum, e) => sum + e.hours, 0);
   const monthTotalHours = Object.values(monthHoursByProject).reduce((sum, h) => sum + h, 0);
@@ -88,7 +90,8 @@ function ExistingEntriesListImpl({
     setEditingHours("");
   };
 
-  const handleSaveEdit = async (entryId: number) => {
+  const handleSaveEdit = async (entryId: number, input: HTMLInputElement | null | undefined) => {
+    if (!isHoursInputValid(input)) return;
     const result = await onUpdateHours(entryId, parseInt(editingHours, 10) || 0);
     if (result !== false) {
       setEditingEntryId(null);
@@ -114,20 +117,24 @@ function ExistingEntriesListImpl({
     setShowInlineHolidayInput(false);
     setInlineHolidayDate("");
     setInlineIsHalfDay(false);
+    setInlineHolidayError("");
   };
 
   const submitInlineHoliday = async () => {
     if (!inlineHolidayDate) return;
     setIsSubmittingInlineHoliday(true);
+    setInlineHolidayError("");
     try {
-      await personalHolidaysCreate({
-        day: inlineHolidayDate,
-        is_half: inlineIsHalfDay,
-      });
+      throwOnError(
+        await personalHolidaysCreate({
+          day: inlineHolidayDate,
+          is_half: inlineIsHalfDay,
+        }),
+      );
       onHolidayCreated();
       cancelInlineHolidayInput();
-    } catch {
-      // Failed to create holiday
+    } catch (error) {
+      setInlineHolidayError(apiErrorMessage(error) ?? "休日の登録に失敗しました");
     } finally {
       setIsSubmittingInlineHoliday(false);
     }
@@ -262,6 +269,7 @@ function ExistingEntriesListImpl({
           return (
             <div
               key={entry.id}
+              data-entry-row
               className={`group grid grid-cols-[1fr_4rem_auto_3.5rem_6rem] items-center gap-2 py-2 border-b border-gray-100 last:border-0 -mx-2 px-2 rounded ${
                 weekIsClosed ? "cursor-default" : "hover:bg-gray-50 cursor-pointer"
               }`}
@@ -292,7 +300,8 @@ function ExistingEntriesListImpl({
                       type="button"
                       onClick={(e) => {
                         e.stopPropagation();
-                        handleSaveEdit(entry.id);
+                        const row = e.currentTarget.closest("[data-entry-row]");
+                        handleSaveEdit(entry.id, row?.querySelector("input"));
                       }}
                       className="p-1 text-green-600 hover:bg-green-50 rounded"
                       disabled={isSubmitting}
@@ -424,6 +433,11 @@ function ExistingEntriesListImpl({
                 キャンセル
               </button>
             </div>
+            {inlineHolidayError && (
+              <div className="mb-3 rounded-md bg-red-50 p-3 text-sm text-red-800">
+                {inlineHolidayError}
+              </div>
+            )}
             <div className="flex items-center gap-3 p-3 bg-amber-50 rounded-md">
               <div className="flex-1">
                 <label

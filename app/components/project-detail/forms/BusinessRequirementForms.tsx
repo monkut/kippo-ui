@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { MultiSelect } from "~/components/multi-select";
+import { apiErrorMessage, throwOnError } from "~/lib/api/api-error";
 import {
   requirementsBusinessRequirementsCreate,
   requirementsBusinessRequirementsPartialUpdate,
@@ -56,6 +57,7 @@ export function BusinessRequirementInlineForm({
     },
   ]);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const categoryCache = useRef<Record<string, number>>({});
   const [error, setError] = useState("");
 
   const addEntry = () =>
@@ -87,9 +89,8 @@ export function BusinessRequirementInlineForm({
 
     setIsSubmitting(true);
     setError("");
+    const savedIds = new Set<number>();
     try {
-      const categoryCache: Record<string, number> = {};
-
       for (const entry of validEntries) {
         let finalCategoryId = entry.categoryId;
         if (entry.categoryId === "new") {
@@ -99,33 +100,43 @@ export function BusinessRequirementInlineForm({
             return;
           }
           const cacheKey = entry.newCategoryName.trim();
-          if (categoryCache[cacheKey]) {
-            finalCategoryId = categoryCache[cacheKey];
+          if (categoryCache.current[cacheKey]) {
+            finalCategoryId = categoryCache.current[cacheKey];
           } else {
-            const catResponse = await requirementsBusinessRequirementCategoriesCreate({
-              project: projectId,
-              name: cacheKey,
-            });
+            const catResponse = throwOnError(
+              await requirementsBusinessRequirementCategoriesCreate({
+                project: projectId,
+                name: cacheKey,
+              }),
+            );
             if (catResponse.data) {
               finalCategoryId = catResponse.data.id;
-              categoryCache[cacheKey] = catResponse.data.id;
+              categoryCache.current[cacheKey] = catResponse.data.id;
             }
           }
         }
 
-        await requirementsBusinessRequirementsCreate({
-          project: projectId,
-          title: entry.title.trim(),
-          details: entry.details.trim() || undefined,
-          problems: entry.problemIds,
-          category: finalCategoryId as number,
-        });
+        throwOnError(
+          await requirementsBusinessRequirementsCreate({
+            project: projectId,
+            title: entry.title.trim(),
+            details: entry.details.trim() || undefined,
+            problems: entry.problemIds,
+            category: finalCategoryId as number,
+          }),
+        );
+        savedIds.add(entry.id);
       }
       onCreated();
     } catch (err) {
       console.error("Failed to create business requirement:", err);
-      setError("ビジネス要件の作成に失敗しました");
+      setError(apiErrorMessage(err) ?? "ビジネス要件の作成に失敗しました");
     } finally {
+      // After a failure only what is not saved stays, so that a retry does not create the rest again.
+      setEntries((prev) => {
+        const unsaved = prev.filter((entry) => !savedIds.has(entry.id));
+        return unsaved.length > 0 ? unsaved : prev;
+      });
       setIsSubmitting(false);
     }
   };
@@ -301,16 +312,18 @@ export function BusinessRequirementEditForm({
     setIsSubmitting(true);
     setError("");
     try {
-      await requirementsBusinessRequirementsPartialUpdate(requirement.id, {
-        title: title.trim(),
-        details: details.trim() || undefined,
-        problems: problemIds,
-        category: categoryId,
-      });
+      throwOnError(
+        await requirementsBusinessRequirementsPartialUpdate(requirement.id, {
+          title: title.trim(),
+          details: details.trim() || undefined,
+          problems: problemIds,
+          category: categoryId,
+        }),
+      );
       onUpdated();
     } catch (err) {
       console.error("Failed to update business requirement:", err);
-      setError("ビジネス要件の更新に失敗しました");
+      setError(apiErrorMessage(err) ?? "ビジネス要件の更新に失敗しました");
     } finally {
       setIsSubmitting(false);
     }

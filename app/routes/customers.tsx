@@ -268,6 +268,7 @@ export default function Customers() {
         open={editing !== null}
         isSaving={isSaving}
         customer={editing?.customer}
+        saveError={error}
         onClose={() => setEditing(null)}
         onSubmit={handleSubmit}
       />

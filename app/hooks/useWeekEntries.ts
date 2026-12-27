@@ -10,6 +10,7 @@ import {
   weeklyEffortMissingWeeksRetrieve,
 } from "~/lib/api/generated/weekly-effort/weekly-effort";
 import { fetchAllProjectSummaries } from "~/lib/api/pagination";
+import { apiErrorMessage, throwOnError } from "~/lib/api/api-error";
 import { readList } from "~/lib/api/read-list";
 import type { KippoProjectSummary, ProjectWeeklyEffort } from "~/lib/api/generated/models";
 import type { FormEntry } from "~/components/weekly-effort/types";
@@ -21,6 +22,9 @@ import {
 
 // The API caps page_size at 200 (kippo: commons.pagination.CustomPageNumberPagination).
 const MAX_PAGE_SIZE = 200;
+
+const SAVED_BUT_NOT_RELOADED =
+  "保存しましたが、一覧を更新できませんでした。画面を更新してください。";
 
 function buildTemplateEntries(
   sourceEntries: ProjectWeeklyEffort[],
@@ -250,49 +254,54 @@ export function useWeekEntries(
           }
         }
 
-        try {
-          for (const entry of validEntries) {
-            await projectsWeeklyeffortCreate({
-              week_start: currentWeekStart,
-              project: entry.projectId,
-              hours: entry.hours,
-            });
-          }
-        } catch (err: unknown) {
-          const status = (err as { response?: { status?: number } })?.response?.status;
-          if (status === 409 || status === 400) {
-            setError(
-              "他のタブで既にエントリが作成されている可能性があります。画面を更新してください。",
+        const savedIds = new Set<number>();
+        const failures: string[] = [];
+        for (const entry of validEntries) {
+          try {
+            throwOnError(
+              await projectsWeeklyeffortCreate({
+                week_start: currentWeekStart,
+                project: entry.projectId,
+                hours: entry.hours,
+              }),
             );
-            return false;
+            savedIds.add(entry.id);
+          } catch (err) {
+            const reason = apiErrorMessage(err) ?? "エントリの保存に失敗しました";
+            failures.push(`${entry.projectName}: ${reason}`);
           }
-          throw err;
         }
+        if (failures.length > 0) setError(failures.join(" / "));
+        if (savedIds.size === 0) return false;
 
-        const window = twoWeekWindow(currentWeekStart);
-        const [weeklyEffortRes, missingWeeksRes] = await Promise.all([
-          projectsWeeklyeffortList({
-            user_username: username,
-            week_start_gte: window.gte,
-            week_start_lte: window.lte,
-          }),
-          weeklyEffortMissingWeeksRetrieve(),
-        ]);
+        // What was rejected stays in the form; what was saved must not be sent again.
+        const unsavedEntries = entries.filter((e) => !savedIds.has(e.id));
+        setTemplateEntries(failures.length > 0 ? unsavedEntries : [createEmptyEntry()]);
 
-        const userEntries = readList<ProjectWeeklyEffort>(weeklyEffortRes.data);
-        setRecentUserEntries(userEntries);
-        setSelectedWeekEntries(userEntries.filter((e) => e.week_start === currentWeekStart));
+        try {
+          const window = twoWeekWindow(currentWeekStart);
+          const [weeklyEffortRes, missingWeeksRes] = await Promise.all([
+            projectsWeeklyeffortList({
+              user_username: username,
+              week_start_gte: window.gte,
+              week_start_lte: window.lte,
+            }),
+            weeklyEffortMissingWeeksRetrieve(),
+          ]);
 
-        if (missingWeeksRes.status === 200 && missingWeeksRes.data.missing_weeks) {
-          setMissingWeeks(missingWeeksRes.data.missing_weeks);
+          const userEntries = readList<ProjectWeeklyEffort>(weeklyEffortRes.data);
+          setRecentUserEntries(userEntries);
+          setSelectedWeekEntries(userEntries.filter((e) => e.week_start === currentWeekStart));
+
+          if (missingWeeksRes.status === 200 && missingWeeksRes.data.missing_weeks) {
+            setMissingWeeks(missingWeeksRes.data.missing_weeks);
+          }
+        } catch {
+          setError([...failures, SAVED_BUT_NOT_RELOADED].join(" / "));
         }
 
         void refreshMonth(currentWeekStart);
-        setTemplateEntries([createEmptyEntry()]);
-        return true;
-      } catch {
-        setError("エントリの保存に失敗しました");
-        return false;
+        return failures.length === 0;
       } finally {
         setIsSubmitting(false);
       }
@@ -305,7 +314,7 @@ export function useWeekEntries(
       setIsSubmitting(true);
       setError("");
       try {
-        await projectsWeeklyeffortPartialUpdate(entryId, { hours });
+        throwOnError(await projectsWeeklyeffortPartialUpdate(entryId, { hours }));
 
         const window = twoWeekWindow(currentWeekStart);
         const weeklyEffortRes = await projectsWeeklyeffortList({
@@ -318,8 +327,8 @@ export function useWeekEntries(
         setSelectedWeekEntries(userEntries.filter((e) => e.week_start === currentWeekStart));
         void refreshMonth(currentWeekStart);
         return true;
-      } catch {
-        setError("更新に失敗しました");
+      } catch (err) {
+        setError(apiErrorMessage(err) ?? "更新に失敗しました");
         return false;
       } finally {
         setIsSubmitting(false);
@@ -333,7 +342,7 @@ export function useWeekEntries(
       setIsSubmitting(true);
       setError("");
       try {
-        await projectsWeeklyeffortDestroy(entryId);
+        throwOnError(await projectsWeeklyeffortDestroy(entryId));
 
         const window = twoWeekWindow(currentWeekStart);
         const [weeklyEffortRes, missingWeeksRes] = await Promise.all([
@@ -354,8 +363,8 @@ export function useWeekEntries(
         }
         void refreshMonth(currentWeekStart);
         return true;
-      } catch {
-        setError("削除に失敗しました");
+      } catch (err) {
+        setError(apiErrorMessage(err) ?? "削除に失敗しました");
         return false;
       } finally {
         setIsSubmitting(false);

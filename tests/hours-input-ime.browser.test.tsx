@@ -1,7 +1,7 @@
 import { act, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, describe, expect, test } from "vitest";
-import { commands } from "@vitest/browser/context";
+import { afterEach, describe, expect, test, vi } from "vitest";
+import { commands, userEvent } from "@vitest/browser/context";
 import { HoursInput } from "../app/components/weekly-effort/HoursInput";
 
 declare module "@vitest/browser/context" {
@@ -73,5 +73,38 @@ describe("HoursInput IME entry", () => {
     await imeType("あ");
     expect(input().value).toBe("");
     expect(state()).toBe("");
+  });
+});
+
+describe("HoursInput decimals", () => {
+  test("7.5 does not become 75", async () => {
+    await mount();
+    await userEvent.type(input(), "7.5");
+    expect(input().value).toBe("7.5");
+    expect(input().validity.valid).toBe(false);
+    expect(state()).toBe("7");
+  });
+
+  test("the form is not submitted until the number is whole", async () => {
+    const onSubmit = vi.fn((e: { preventDefault: () => void }) => e.preventDefault());
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    await act(async () => {
+      root = createRoot(container);
+      root.render(
+        <form onSubmit={onSubmit}>
+          <Harness />
+          <button type="submit">保存</button>
+        </form>,
+      );
+    });
+    await userEvent.type(input(), "7.5");
+    await userEvent.click(document.querySelector("button")!);
+    expect(onSubmit).not.toHaveBeenCalled();
+
+    await userEvent.fill(input(), "8");
+    expect(state()).toBe("8");
+    await userEvent.click(document.querySelector("button")!);
+    expect(onSubmit).toHaveBeenCalledTimes(1);
   });
 });

@@ -3,6 +3,7 @@ import { Link, useParams } from "react-router";
 import { useAuthGate } from "~/hooks/useAuthGate";
 import { Layout } from "~/components/layout";
 import { ChevronIcon } from "~/components/icons";
+import { apiErrorMessage, throwOnError } from "~/lib/api/api-error";
 import { projectsRetrieve } from "~/lib/api/generated/projects/projects";
 import {
   requirementsTechnicalRequirementsList,
@@ -145,9 +146,11 @@ export default function ProjectSummary() {
 
     // Update API
     try {
-      await requirementsTechnicalRequirementsPartialUpdate(id, {
-        include_in_estimate: newValue,
-      });
+      throwOnError(
+        await requirementsTechnicalRequirementsPartialUpdate(id, {
+          include_in_estimate: newValue,
+        }),
+      );
     } catch (err) {
       // Revert on error
       setSelectedIds((prev) => {
@@ -178,10 +181,12 @@ export default function ProjectSummary() {
     // Update all requirements via API
     try {
       await Promise.all(
-        technicalRequirements.map((req) =>
-          requirementsTechnicalRequirementsPartialUpdate(req.id, {
-            include_in_estimate: newValue,
-          }),
+        technicalRequirements.map(async (req) =>
+          throwOnError(
+            await requirementsTechnicalRequirementsPartialUpdate(req.id, {
+              include_in_estimate: newValue,
+            }),
+          ),
         ),
       );
     } catch (err) {
@@ -218,16 +223,20 @@ export default function ProjectSummary() {
 
       if (developerRateRecord) {
         // Update existing rate
-        await assignmentRatesPartialUpdate(developerRateRecord.id, {
-          rate_per_day: rateValue,
-        });
+        throwOnError(
+          await assignmentRatesPartialUpdate(developerRateRecord.id, {
+            rate_per_day: rateValue,
+          }),
+        );
       } else {
         // Create new rate
-        await assignmentRatesCreate({
-          project: projectId,
-          role: RoleEnum.developer,
-          rate_per_day: rateValue,
-        });
+        throwOnError(
+          await assignmentRatesCreate({
+            project: projectId,
+            role: RoleEnum.developer,
+            rate_per_day: rateValue,
+          }),
+        );
       }
 
       // Reload project data to get updated rates
@@ -236,8 +245,8 @@ export default function ProjectSummary() {
         setProject(projectResponse.data);
       }
       setShowRateModal(false);
-    } catch {
-      setRateError("保存に失敗しました");
+    } catch (err) {
+      setRateError(apiErrorMessage(err) ?? "保存に失敗しました");
     } finally {
       setIsSavingRate(false);
     }
