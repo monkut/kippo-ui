@@ -8,6 +8,6 @@ export default {
   ssr: false,
   basename: `${urlPrefix}/ui/`,
   future: {
-    unstable_splitRouteModules: true,
+    v8_splitRouteModules: true,
   },
 } satisfies Config;
