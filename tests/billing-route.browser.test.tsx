@@ -252,4 +252,21 @@ describe("Billing route", () => {
     await flush();
     expect(order()).toBe("Alpha,Beta");
   });
+
+  test("warns when the effort is over the contract amount (kiconiaworks/kippo#121)", async () => {
+    auth.state = { user: { username: "me" }, isLoading: false };
+    api.rows = [
+      row({
+        pricing_basis: "effort",
+        contract_exceeded_amount: "800000",
+      } as Partial<BillingListEntry>),
+      row({ id: 2, project_id: "p2", project_name: "Beta" }),
+    ];
+    root.render(<Billing />);
+    await flush();
+    const warnings = [...container.querySelectorAll("tbody tr")].map((tr) =>
+      tr.textContent?.includes("⚠ 実績が ¥800,000 超過"),
+    );
+    expect(warnings).toEqual([true, false]);
+  });
 });

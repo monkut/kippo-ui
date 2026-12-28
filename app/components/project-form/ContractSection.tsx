@@ -1,4 +1,5 @@
 import type { ProjectContract } from "~/hooks/useProjectContract";
+import { formatJpy } from "~/lib/currency";
 import type { BillingTypeEnum, PricingBasisEnum } from "~/lib/api/generated/models";
 import { BilledToField } from "./BilledToField";
 import { Input, Section, Select } from "./PageFields";
@@ -29,6 +30,11 @@ export function ContractSection({
     <Section title="契約">
       {contract.error && (
         <div className="rounded-md bg-red-50 p-3 text-sm text-red-800">{contract.error}</div>
+      )}
+      {contract.exceededAmount !== null && (
+        <div className="rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
+          ⚠ 実績が契約金額（上限）を {formatJpy(contract.exceededAmount)} 超えています
+        </div>
       )}
       {isClosed && (
         <p className="text-xs text-gray-500">
