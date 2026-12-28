@@ -95,6 +95,11 @@ export function useWeekEntries(
   // The week start `projects` was loaded for. The list holds every project open on or after it,
   // which covers that week and every later one (kippo#89).
   const projectsCutoffRef = useRef("");
+  // The displayed week. A reply for any other week is out of date and must not be shown.
+  const weekStartRef = useRef(weekStart);
+  weekStartRef.current = weekStart;
+  // Bumped when the first load ends after the week was switched: the displayed week still has to be loaded.
+  const [weekReloads, setWeekReloads] = useState(0);
 
   /** Projects open during `cutoff`'s week or later: not closed, or closed on/after it. */
   const fetchProjectsOpenSince = useCallback(async (cutoff: string) => {
@@ -112,7 +117,7 @@ export function useWeekEntries(
       const response = await weeklyEffortExpectedHoursRetrieve({
         week_start: weekStartDate,
       });
-      if (response.status === 200) {
+      if (response.status === 200 && weekStartRef.current === weekStartDate) {
         setExpectedHours(response.data.expected_hours ?? null);
       }
     } catch {
@@ -154,6 +159,11 @@ export function useWeekEntries(
           }),
         ]);
         if (cancelled) return;
+        if (weekStartRef.current !== weekStart) {
+          setWeekReloads((count) => count + 1);
+          setIsLoading(false);
+          return;
+        }
 
         const userEntries = readList<ProjectWeeklyEffort>(weeklyEffortRes.data);
         setRecentUserEntries(userEntries);
@@ -188,8 +198,16 @@ export function useWeekEntries(
   // Refetch expected hours / template entries when week_start changes
   useEffect(() => {
     if (!weekStart || projects.length === 0) return;
+    // Set when the week is switched before its replies arrive: they are then dropped.
+    let cancelled = false;
 
     const updateWeekData = async () => {
+      // The previous week's data must not stay under the new week, also when loading fails.
+      setError("");
+      setExpectedHours(null);
+      setRecentUserEntries([]);
+      setSelectedWeekEntries([]);
+      setTemplateEntries([]);
       fetchExpectedHours(weekStart);
 
       const window = twoWeekWindow(weekStart);
@@ -200,11 +218,13 @@ export function useWeekEntries(
           weekStart < projectsCutoffRef.current
             ? await fetchProjectsOpenSince(weekStart)
             : projects;
+        if (cancelled) return;
         const weeklyEffortRes = await projectsWeeklyeffortList({
           user_username: username,
           week_start_gte: window.gte,
           week_start_lte: window.lte,
         });
+        if (cancelled) return;
 
         const windowEntries = readList<ProjectWeeklyEffort>(weeklyEffortRes.data);
         setRecentUserEntries(windowEntries);
@@ -223,16 +243,26 @@ export function useWeekEntries(
           );
         }
       } catch {
-        // Failed to fetch week data - keep current entries
+        if (!cancelled) setError("データの取得に失敗しました");
       }
     };
 
     updateWeekData();
+    return () => {
+      cancelled = true;
+    };
     // `projects` intentionally omitted: including it causes a duplicate-fetch cascade on initial mount (#44).
     // `projects` is set by the initial-load effect, and by this effect when the week moves before the loaded cutoff;
     // the runtime early return above still gates first invocation.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [weekStart, fetchExpectedHours, fetchProjectsOpenSince, username]);
+  }, [weekStart, fetchExpectedHours, fetchProjectsOpenSince, username, weekReloads]);
+
+  /** Show the entries reloaded after a save, unless the user has moved on to another week. */
+  const showReloadedEntries = useCallback((entries: ProjectWeeklyEffort[], loadedWeek: string) => {
+    if (weekStartRef.current !== loadedWeek) return;
+    setRecentUserEntries(entries);
+    setSelectedWeekEntries(entries.filter((e) => e.week_start === loadedWeek));
+  }, []);
 
   const createEntries = useCallback(
     async (entries: FormEntry[], currentWeekStart: string): Promise<boolean> => {
@@ -276,7 +306,9 @@ export function useWeekEntries(
 
         // What was rejected stays in the form; what was saved must not be sent again.
         const unsavedEntries = entries.filter((e) => !savedIds.has(e.id));
-        setTemplateEntries(failures.length > 0 ? unsavedEntries : [createEmptyEntry()]);
+        if (weekStartRef.current === currentWeekStart) {
+          setTemplateEntries(failures.length > 0 ? unsavedEntries : [createEmptyEntry()]);
+        }
 
         try {
           const window = twoWeekWindow(currentWeekStart);
@@ -290,8 +322,7 @@ export function useWeekEntries(
           ]);
 
           const userEntries = readList<ProjectWeeklyEffort>(weeklyEffortRes.data);
-          setRecentUserEntries(userEntries);
-          setSelectedWeekEntries(userEntries.filter((e) => e.week_start === currentWeekStart));
+          showReloadedEntries(userEntries, currentWeekStart);
 
           if (missingWeeksRes.status === 200 && missingWeeksRes.data.missing_weeks) {
             setMissingWeeks(missingWeeksRes.data.missing_weeks);
@@ -300,13 +331,13 @@ export function useWeekEntries(
           setError([...failures, SAVED_BUT_NOT_RELOADED].join(" / "));
         }
 
-        void refreshMonth(currentWeekStart);
+        void refreshMonth(weekStartRef.current);
         return failures.length === 0;
       } finally {
         setIsSubmitting(false);
       }
     },
-    [username, selectedWeekEntries, refreshMonth],
+    [username, selectedWeekEntries, refreshMonth, showReloadedEntries],
   );
 
   const updateEntryHours = useCallback(
@@ -323,9 +354,8 @@ export function useWeekEntries(
           week_start_lte: window.lte,
         });
         const userEntries = readList<ProjectWeeklyEffort>(weeklyEffortRes.data);
-        setRecentUserEntries(userEntries);
-        setSelectedWeekEntries(userEntries.filter((e) => e.week_start === currentWeekStart));
-        void refreshMonth(currentWeekStart);
+        showReloadedEntries(userEntries, currentWeekStart);
+        void refreshMonth(weekStartRef.current);
         return true;
       } catch (err) {
         setError(apiErrorMessage(err) ?? "更新に失敗しました");
@@ -334,7 +364,7 @@ export function useWeekEntries(
         setIsSubmitting(false);
       }
     },
-    [username, refreshMonth],
+    [username, refreshMonth, showReloadedEntries],
   );
 
   const deleteEntry = useCallback(
@@ -355,13 +385,12 @@ export function useWeekEntries(
         ]);
 
         const userEntries = readList<ProjectWeeklyEffort>(weeklyEffortRes.data);
-        setRecentUserEntries(userEntries);
-        setSelectedWeekEntries(userEntries.filter((e) => e.week_start === currentWeekStart));
+        showReloadedEntries(userEntries, currentWeekStart);
 
         if (missingWeeksRes.status === 200 && missingWeeksRes.data.missing_weeks) {
           setMissingWeeks(missingWeeksRes.data.missing_weeks);
         }
-        void refreshMonth(currentWeekStart);
+        void refreshMonth(weekStartRef.current);
         return true;
       } catch (err) {
         setError(apiErrorMessage(err) ?? "削除に失敗しました");
@@ -370,7 +399,7 @@ export function useWeekEntries(
         setIsSubmitting(false);
       }
     },
-    [username, refreshMonth],
+    [username, refreshMonth, showReloadedEntries],
   );
 
   return {

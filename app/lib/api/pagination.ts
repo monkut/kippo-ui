@@ -4,11 +4,19 @@ import type {
   KippoProject,
   KippoProjectSummary,
   MonthlyAssignmentsListParams,
+  ProjectBusinessRequirement,
   ProjectMonthlyAssignment,
+  ProjectProblemDefinition,
   ProjectsListParams,
   ProjectsSummaryListParams,
   ProjectsWeeklyeffortListParams,
+  ProjectTechnicalRequirement,
+  ProjectTechnicalRequirementCategory,
   ProjectWeeklyEffort,
+  RequirementsTechnicalRequirementsListParams,
+  RequirementsTechnicalRequirementCategoriesListParams,
+  RequirementsBusinessRequirementsListParams,
+  RequirementsProblemDefinitionsListParams,
 } from "./generated/models";
 import { customersList } from "./generated/customers/customers";
 import { monthlyAssignmentsList } from "./generated/monthly-assignments/monthly-assignments";
@@ -17,8 +25,17 @@ import {
   projectsSummaryList,
   projectsWeeklyeffortList,
 } from "./generated/projects/projects";
+import {
+  requirementsBusinessRequirementsList,
+  requirementsProblemDefinitionsList,
+  requirementsTechnicalRequirementCategoriesList,
+  requirementsTechnicalRequirementsList,
+} from "./generated/requirements/requirements";
+import { throwOnError } from "./api-error";
 
 const FETCH_ALL_CONCURRENCY = 5;
+// The API caps page_size at 200 (kippo: commons.pagination.CustomPageNumberPagination).
+const MAX_PAGE_SIZE = 200;
 
 type PageResponse<T> = {
   status: number;
@@ -87,4 +104,45 @@ export function fetchAllWeeklyEfforts(
   return fetchAllPaginated(projectsWeeklyeffortList, {
     ...params,
   } as ProjectsWeeklyeffortListParams);
+}
+
+// A project's requirement lists. They are added up into the estimate, so a page that fails to load
+// throws instead of being left out.
+
+export function fetchAllTechnicalRequirements(
+  project: string,
+): Promise<ProjectTechnicalRequirement[]> {
+  return fetchAllPaginated(
+    (params: RequirementsTechnicalRequirementsListParams) =>
+      requirementsTechnicalRequirementsList(params).then(throwOnError),
+    { project, page_size: MAX_PAGE_SIZE },
+  );
+}
+
+export function fetchAllTechnicalRequirementCategories(
+  project: string,
+): Promise<ProjectTechnicalRequirementCategory[]> {
+  return fetchAllPaginated(
+    (params: RequirementsTechnicalRequirementCategoriesListParams) =>
+      requirementsTechnicalRequirementCategoriesList(params).then(throwOnError),
+    { project, page_size: MAX_PAGE_SIZE },
+  );
+}
+
+export function fetchAllBusinessRequirements(
+  project: string,
+): Promise<ProjectBusinessRequirement[]> {
+  return fetchAllPaginated(
+    (params: RequirementsBusinessRequirementsListParams) =>
+      requirementsBusinessRequirementsList(params).then(throwOnError),
+    { project, page_size: MAX_PAGE_SIZE },
+  );
+}
+
+export function fetchAllProblemDefinitions(project: string): Promise<ProjectProblemDefinition[]> {
+  return fetchAllPaginated(
+    (params: RequirementsProblemDefinitionsListParams) =>
+      requirementsProblemDefinitionsList(params).then(throwOnError),
+    { project, page_size: MAX_PAGE_SIZE },
+  );
 }

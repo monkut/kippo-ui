@@ -5,13 +5,13 @@ import { Layout } from "~/components/layout";
 import { ChevronIcon } from "~/components/icons";
 import { apiErrorMessage, throwOnError } from "~/lib/api/api-error";
 import { projectsRetrieve } from "~/lib/api/generated/projects/projects";
+import { requirementsTechnicalRequirementsPartialUpdate } from "~/lib/api/generated/requirements/requirements";
 import {
-  requirementsTechnicalRequirementsList,
-  requirementsTechnicalRequirementCategoriesList,
-  requirementsBusinessRequirementsList,
-  requirementsProblemDefinitionsList,
-  requirementsTechnicalRequirementsPartialUpdate,
-} from "~/lib/api/generated/requirements/requirements";
+  fetchAllBusinessRequirements,
+  fetchAllProblemDefinitions,
+  fetchAllTechnicalRequirementCategories,
+  fetchAllTechnicalRequirements,
+} from "~/lib/api/pagination";
 import {
   assignmentRatesList,
   assignmentRatesCreate,
@@ -90,32 +90,25 @@ export default function ProjectSummary() {
     setIsLoading(true);
     setError("");
     try {
-      const [
-        projectResponse,
-        techReqsResponse,
-        categoriesResponse,
-        businessReqsResponse,
-        problemsResponse,
-      ] = await Promise.all([
+      const [projectResponse, reqs, categoryList, businessReqs, problems] = await Promise.all([
         projectsRetrieve(projectId),
-        requirementsTechnicalRequirementsList({ project: projectId }),
-        requirementsTechnicalRequirementCategoriesList({ project: projectId }),
-        requirementsBusinessRequirementsList({ project: projectId }),
-        requirementsProblemDefinitionsList({ project: projectId }),
+        fetchAllTechnicalRequirements(projectId),
+        fetchAllTechnicalRequirementCategories(projectId),
+        fetchAllBusinessRequirements(projectId),
+        fetchAllProblemDefinitions(projectId),
       ]);
 
       if (projectResponse.data) {
         setProject(projectResponse.data);
       }
 
-      const reqs = readList<ProjectTechnicalRequirement>(techReqsResponse.data);
       setTechnicalRequirements(reqs);
       // Initialize selected based on include_in_estimate from API (default to true if undefined)
       setSelectedIds(new Set(reqs.filter((r) => r.include_in_estimate !== false).map((r) => r.id)));
 
-      setCategories(readList<ProjectTechnicalRequirementCategory>(categoriesResponse.data));
-      setBusinessRequirements(readList<ProjectBusinessRequirement>(businessReqsResponse.data));
-      setProblemDefinitions(readList<ProjectProblemDefinition>(problemsResponse.data));
+      setCategories(categoryList);
+      setBusinessRequirements(businessReqs);
+      setProblemDefinitions(problems);
     } catch (err) {
       console.error("Failed to load project summary:", err);
       setError("プロジェクトサマリーの読み込みに失敗しました");
