@@ -75,10 +75,6 @@ export function buildContractRequest(form: ContractForm): KippoProjectContractRe
   };
 }
 
-/** Fields of kiconiaworks/kippo#121 that the published API schema does not have yet; absent on an older
- * backend. TODO: drop this type after `pnpm update:api`. */
-type ContractWithExceededAmount = KippoProjectContract & { exceeded_amount?: string | null };
-
 const SPREAD_CONFIRMATION = [
   "契約期間または契約金額が変更されています。",
   "保存すると、残りの契約金額が新しい契約期間の各月に均等に振り分けられます。入金済・手動追加・調整済のエントリと、請求日を過ぎたエントリは変わりません。",
@@ -151,7 +147,7 @@ export function useProjectContract({
   const callbacksRef = useRef({ onSaved, onDeleted });
   callbacksRef.current = { onSaved, onDeleted };
 
-  const applyContract = useCallback((contract: ContractWithExceededAmount) => {
+  const applyContract = useCallback((contract: KippoProjectContract) => {
     setContractId(contract.id);
     const savedForm = contractFormFromContract(contract);
     savedFormRef.current = savedForm;

@@ -30,6 +30,7 @@ import type {
   PatchedProjectWeeklyEffortRequest,
   ProjectEffortSeries,
   ProjectForecastResponse,
+  ProjectGithubProjectCreateResponse,
   ProjectMembersResponse,
   ProjectParticipantCreateRequest,
   ProjectParticipantResponse,
@@ -432,6 +433,58 @@ export const projectsForecastRetrieve = async (id: string, options?: RequestInit
   {
     ...options,
     method: 'GET'
+
+
+  }
+);}
+
+
+export type projectsGithubProjectCreateResponse201 = {
+  data: ProjectGithubProjectCreateResponse
+  status: 201
+}
+
+export type projectsGithubProjectCreateResponse400 = {
+  data: void
+  status: 400
+}
+
+export type projectsGithubProjectCreateResponse409 = {
+  data: void
+  status: 409
+}
+
+export type projectsGithubProjectCreateResponse502 = {
+  data: void
+  status: 502
+}
+
+export type projectsGithubProjectCreateResponseSuccess = (projectsGithubProjectCreateResponse201) & {
+  headers: Headers;
+};
+export type projectsGithubProjectCreateResponseError = (projectsGithubProjectCreateResponse400 | projectsGithubProjectCreateResponse409 | projectsGithubProjectCreateResponse502) & {
+  headers: Headers;
+};
+
+export type projectsGithubProjectCreateResponse = (projectsGithubProjectCreateResponseSuccess | projectsGithubProjectCreateResponseError)
+
+export const getProjectsGithubProjectCreateUrl = (id: string,) => {
+
+
+
+
+  return `/api/projects/${id}/github-project/`
+}
+
+/**
+ * Create a GitHub organization project (ProjectsV2) for the KippoProject in its organization's GitHub org, titled with the project name, and store its URL / node ID on the project. Copies the organization's default_github_project_template when set; otherwise creates a blank project. Available to members of the project's organization (others get 404).
+ */
+export const projectsGithubProjectCreate = async (id: string, options?: RequestInit): Promise<projectsGithubProjectCreateResponse> => {
+
+  return customFetch<projectsGithubProjectCreateResponse>(getProjectsGithubProjectCreateUrl(id),
+  {
+    ...options,
+    method: 'POST'
 
 
   }

@@ -7,6 +7,8 @@
  */
 import type {
   AuthMeRetrieve200,
+  CliToken,
+  CliTokenRequestRequest,
   TokenFromSessionRetrieve200,
   TokenObtainPair,
   TokenObtainPairRequest,
@@ -84,6 +86,42 @@ export const tokenCreate = async (tokenObtainPairRequest: TokenObtainPairRequest
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...options?.headers },
     body: JSON.stringify(tokenObtainPairRequest)
+  }
+);}
+
+
+export type tokenCliCreateResponse200 = {
+  data: CliToken
+  status: 200
+}
+
+export type tokenCliCreateResponseSuccess = (tokenCliCreateResponse200) & {
+  headers: Headers;
+};
+;
+
+export type tokenCliCreateResponse = (tokenCliCreateResponseSuccess)
+
+export const getTokenCliCreateUrl = () => {
+
+
+
+
+  return `/api/token/cli/`
+}
+
+/**
+ * Takes the code from the kippo-cli approval page and the verifier kippo-cli kept, and returns a JWT token pair.
+ * @summary Exchange a kippo-cli login code for JWT tokens
+ */
+export const tokenCliCreate = async (cliTokenRequestRequest: CliTokenRequestRequest, options?: RequestInit): Promise<tokenCliCreateResponse> => {
+
+  return customFetch<tokenCliCreateResponse>(getTokenCliCreateUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(cliTokenRequestRequest)
   }
 );}
 

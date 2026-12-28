@@ -19,21 +19,13 @@ export interface KippoCustomer {
   readonly organization_name: string;
   /** @maxLength 256 */
   name: string;
-  /** @maxLength 254 */
   email?: string;
   /** @maxLength 50 */
   phone?: string;
-  /** @maxLength 200 */
   website?: string;
-  /**
-     * Link to customer-related documents (folder, drive, wiki, etc.)
-     * @maxLength 200
-     */
+  /** Link to customer-related documents (folder, drive, wiki, etc.) */
   document_url?: string;
-  /**
-     * Link to the customer's contract documents folder (drive, etc.)
-     * @maxLength 200
-     */
+  /** Link to the customer's contract documents folder (drive, etc.) */
   contract_folder_url?: string;
   notes?: string;
   readonly active_project_count: number;

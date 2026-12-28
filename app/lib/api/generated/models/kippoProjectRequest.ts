@@ -85,7 +85,6 @@ export interface KippoProjectRequest {
   display_as_active?: boolean;
   /** Trueの場合、プロジェクトレポートサマリに表示されます */
   display_in_project_report?: boolean;
-  /** @maxLength 200 */
   github_project_html_url?: string;
   /** @maxLength 255 */
   github_project_api_nodeid?: string;
@@ -111,10 +110,7 @@ export interface KippoProjectRequest {
      * @nullable
      */
   actual_date?: string | null;
-  /**
-     * プロジェクトのドキュメントを保管しているURL
-     * @maxLength 200
-     */
+  /** プロジェクトのドキュメントを保管しているURL */
   document_folder_url?: string;
   /** @maxLength 255 */
   docbase_tag?: string;

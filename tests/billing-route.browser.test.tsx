@@ -53,6 +53,7 @@ function row(overrides: Partial<BillingListEntry>): BillingListEntry {
     billing_type: "monthly",
     pricing_basis: "fixed",
     contract_total_amount: "3000000",
+    contract_exceeded_amount: null,
     contract_end_date: "2026-09-30",
     ...overrides,
   };

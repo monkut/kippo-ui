@@ -58,7 +58,7 @@ export const getProjectSurveysListUrl = (params?: ProjectSurveysListParams,) => 
  * **Permissions:**
  * - Read (GET): Authenticated users (organization-scoped for regular users)
  * - Create (POST): Authenticated users (user is auto-set to current user)
- * - Update (PUT/PATCH): Authenticated users (own entries only)
+ * - Update (PUT/PATCH): Authenticated users (own entries only, by created_by; superusers: all)
  * - Delete (DELETE): Superusers only
  */
 export const projectSurveysList = async (params?: ProjectSurveysListParams, options?: RequestInit): Promise<projectSurveysListResponse> => {
@@ -109,7 +109,7 @@ export const getProjectSurveysCreateUrl = () => {
  * **Permissions:**
  * - Read (GET): Authenticated users (organization-scoped for regular users)
  * - Create (POST): Authenticated users (user is auto-set to current user)
- * - Update (PUT/PATCH): Authenticated users (own entries only)
+ * - Update (PUT/PATCH): Authenticated users (own entries only, by created_by; superusers: all)
  * - Delete (DELETE): Superusers only
  */
 export const projectSurveysCreate = async (kippoProjectUserStatisfactionResultRequest: KippoProjectUserStatisfactionResultRequest, options?: RequestInit): Promise<projectSurveysCreateResponse> => {
@@ -160,7 +160,7 @@ export const getProjectSurveysRetrieveUrl = (id: number,) => {
  * **Permissions:**
  * - Read (GET): Authenticated users (organization-scoped for regular users)
  * - Create (POST): Authenticated users (user is auto-set to current user)
- * - Update (PUT/PATCH): Authenticated users (own entries only)
+ * - Update (PUT/PATCH): Authenticated users (own entries only, by created_by; superusers: all)
  * - Delete (DELETE): Superusers only
  */
 export const projectSurveysRetrieve = async (id: number, options?: RequestInit): Promise<projectSurveysRetrieveResponse> => {
@@ -211,7 +211,7 @@ export const getProjectSurveysUpdateUrl = (id: number,) => {
  * **Permissions:**
  * - Read (GET): Authenticated users (organization-scoped for regular users)
  * - Create (POST): Authenticated users (user is auto-set to current user)
- * - Update (PUT/PATCH): Authenticated users (own entries only)
+ * - Update (PUT/PATCH): Authenticated users (own entries only, by created_by; superusers: all)
  * - Delete (DELETE): Superusers only
  */
 export const projectSurveysUpdate = async (id: number,
@@ -263,7 +263,7 @@ export const getProjectSurveysPartialUpdateUrl = (id: number,) => {
  * **Permissions:**
  * - Read (GET): Authenticated users (organization-scoped for regular users)
  * - Create (POST): Authenticated users (user is auto-set to current user)
- * - Update (PUT/PATCH): Authenticated users (own entries only)
+ * - Update (PUT/PATCH): Authenticated users (own entries only, by created_by; superusers: all)
  * - Delete (DELETE): Superusers only
  */
 export const projectSurveysPartialUpdate = async (id: number,
@@ -315,7 +315,7 @@ export const getProjectSurveysDestroyUrl = (id: number,) => {
  * **Permissions:**
  * - Read (GET): Authenticated users (organization-scoped for regular users)
  * - Create (POST): Authenticated users (user is auto-set to current user)
- * - Update (PUT/PATCH): Authenticated users (own entries only)
+ * - Update (PUT/PATCH): Authenticated users (own entries only, by created_by; superusers: all)
  * - Delete (DELETE): Superusers only
  */
 export const projectSurveysDestroy = async (id: number, options?: RequestInit): Promise<projectSurveysDestroyResponse> => {
