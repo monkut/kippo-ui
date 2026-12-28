@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useApiQuery } from "~/hooks/useApiQuery";
 import type {
   KippoProject,
@@ -117,38 +117,43 @@ function useAssignmentsForMonth(month: string) {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState("");
 
-  // `refresh` is stable across renders for the same month so callers can pass it
-  // straight into `useProjectAssignmentMutations` without re-wrapping each cycle.
-  // It always reflects the current `month`, never a stale closure (mutations are
-  // initiated after the month has settled). It leaves `isLoading` alone: the route swaps the matrix
-  // for a loading panel while loading, which would reset its sort and scroll after every save.
-  const refresh = useCallback(async () => {
+  const shownMonthRef = useRef(month);
+  const latestRequestRef = useRef(0);
+
+  /** Only the answer to the latest request is shown: an older one can hold another month's rows. */
+  const load = useCallback(async () => {
+    latestRequestRef.current += 1;
+    const request = latestRequestRef.current;
     try {
       const data = await fetchAllMonthlyAssignments({ month });
+      if (request !== latestRequestRef.current) return;
       setAssignments(data.filter((a) => !isUnassignedUsername(a.user_username)));
       setError("");
     } catch {
-      setError(FETCH_ERROR);
+      if (request === latestRequestRef.current) setError(FETCH_ERROR);
     }
   }, [month]);
 
+  // `refresh` is stable across renders for the same month so callers can pass it
+  // straight into `useProjectAssignmentMutations` without re-wrapping each cycle.
+  // A save can end after the user moved to another month: that month loads its own rows, so the
+  // refresh for the old one does nothing. It leaves `isLoading` alone: the route swaps the matrix
+  // for a loading panel while loading, which would reset its sort and scroll after every save.
+  const refresh = useCallback(async () => {
+    if (shownMonthRef.current === month) await load();
+  }, [month, load]);
+
   useEffect(() => {
     let alive = true;
+    shownMonthRef.current = month;
     setIsLoading(true);
-    (async () => {
-      try {
-        const data = await fetchAllMonthlyAssignments({ month });
-        if (alive) setAssignments(data.filter((a) => !isUnassignedUsername(a.user_username)));
-      } catch {
-        if (alive) setError(FETCH_ERROR);
-      } finally {
-        if (alive) setIsLoading(false);
-      }
-    })();
+    load().then(() => {
+      if (alive) setIsLoading(false);
+    });
     return () => {
       alive = false;
     };
-  }, [month]);
+  }, [month, load]);
 
   return { assignments, isLoading, error, refresh };
 }

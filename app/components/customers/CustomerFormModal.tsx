@@ -9,6 +9,8 @@ type CustomerFormModalProps = {
   open: boolean;
   isSaving: boolean;
   customer?: KippoCustomer | null;
+  /** Why the last save was rejected; the modal stays open with what was typed. */
+  saveError?: string;
   onClose: () => void;
   /** Persist the customer. Returns true on success so the modal can close. */
   onSubmit: (payload: KippoCustomerRequest) => Promise<boolean>;
@@ -104,6 +106,7 @@ export function CustomerFormModal({
   open,
   isSaving,
   customer,
+  saveError,
   onClose,
   onSubmit,
 }: CustomerFormModalProps) {
@@ -147,6 +150,7 @@ export function CustomerFormModal({
   return (
     <ModalShell title={isEdit ? "顧客を編集" : "新規顧客作成"} onClose={onClose}>
       {orgError && <ErrorBanner message={orgError} />}
+      {saveError && <ErrorBanner message={saveError} />}
       <div className="space-y-4">
         {isEdit ? (
           <div className="text-sm text-gray-600">

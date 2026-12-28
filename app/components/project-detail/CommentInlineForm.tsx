@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { apiErrorMessage, throwOnError } from "~/lib/api/api-error";
 import {
   requirementsBusinessRequirementsCommentsCreate,
   requirementsTechnicalRequirementsCommentsCreate,
@@ -36,14 +37,16 @@ export function CommentInlineForm({
         commentType === "technical"
           ? requirementsTechnicalRequirementsCommentsCreate
           : requirementsBusinessRequirementsCommentsCreate;
-      await createComment(String(requirementId), {
-        comment: comment.trim(),
-        parent_comment: parentCommentId,
-      });
+      throwOnError(
+        await createComment(String(requirementId), {
+          comment: comment.trim(),
+          parent_comment: parentCommentId,
+        }),
+      );
       onCreated();
     } catch (err) {
       console.error("Failed to create comment:", err);
-      setError("コメントの作成に失敗しました");
+      setError(apiErrorMessage(err) ?? "コメントの作成に失敗しました");
     } finally {
       setIsSubmitting(false);
     }

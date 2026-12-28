@@ -1,5 +1,6 @@
 import { useCallback, useState } from "react";
 import { customersCreate, customersUpdate } from "~/lib/api/generated/customers/customers";
+import { apiErrorMessage, throwOnError } from "~/lib/api/api-error";
 import type { KippoCustomerRequest } from "~/lib/api/generated/models";
 
 // Create/update mutations for KippoCustomer, mirroring the admin's customer add/change
@@ -20,8 +21,8 @@ function useWrap(refresh: () => Promise<void>, setHookError: (err: string) => vo
         await operation();
         await refresh();
         return true;
-      } catch {
-        setHookError(errorMessage);
+      } catch (error) {
+        setHookError(apiErrorMessage(error) ?? errorMessage);
         return false;
       } finally {
         setIsSaving(false);
@@ -40,13 +41,16 @@ export function useCustomerMutations(
 
   const createCustomer = useCallback(
     (payload: KippoCustomerRequest) =>
-      wrap(() => customersCreate(payload), "顧客の作成に失敗しました"),
+      wrap(async () => throwOnError(await customersCreate(payload)), "顧客の作成に失敗しました"),
     [wrap],
   );
 
   const updateCustomer = useCallback(
     (id: string, payload: KippoCustomerRequest) =>
-      wrap(() => customersUpdate(id, payload), "顧客の更新に失敗しました"),
+      wrap(
+        async () => throwOnError(await customersUpdate(id, payload)),
+        "顧客の更新に失敗しました",
+      ),
     [wrap],
   );
 

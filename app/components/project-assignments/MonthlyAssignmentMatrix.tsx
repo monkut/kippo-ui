@@ -1,6 +1,6 @@
 import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
-import { HoursInput } from "~/components/weekly-effort/HoursInput";
+import { HoursInput, isHoursInputValid } from "~/components/weekly-effort/HoursInput";
 import type {
   KippoProject,
   ProjectEffortSeries,
@@ -636,13 +636,15 @@ function CellInput({
         if (e.nativeEvent.isComposing) return;
         if (e.key === "Enter") {
           e.preventDefault();
-          onCommit();
+          if (isHoursInputValid(e.currentTarget)) onCommit();
         } else if (e.key === "Escape") {
           e.preventDefault();
           onCancel();
         }
       }}
-      onBlur={onCommit}
+      onBlur={(e) => {
+        if (e.currentTarget.validity.valid) onCommit();
+      }}
       aria-label={label}
       maxLength={3}
       className="w-14 rounded border border-indigo-400 bg-white px-1 py-0.5 text-sm text-right tabular-nums focus:outline-none focus:ring-2 focus:ring-indigo-500"

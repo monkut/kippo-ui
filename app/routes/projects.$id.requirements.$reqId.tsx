@@ -195,12 +195,14 @@ export default function BusinessRequirementDetails() {
                     }}
                     onResolveToggle={async (commentId, currentResolved) => {
                       try {
-                        await requirementsBusinessRequirementsCommentsPartialUpdate(
-                          String(requirementId),
-                          commentId,
-                          {
-                            is_resolved: !currentResolved,
-                          },
+                        throwOnError(
+                          await requirementsBusinessRequirementsCommentsPartialUpdate(
+                            String(requirementId),
+                            commentId,
+                            {
+                              is_resolved: !currentResolved,
+                            },
+                          ),
                         );
                         loadRequirement();
                       } catch (err) {

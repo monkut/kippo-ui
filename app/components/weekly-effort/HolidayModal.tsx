@@ -10,6 +10,7 @@ import type {
   PersonalHoliday,
   PublicHoliday,
 } from "~/lib/api/generated/models";
+import { apiErrorMessage, throwOnError } from "~/lib/api/api-error";
 import { readList } from "~/lib/api/read-list";
 import {
   CALENDAR_HOLIDAY_CLASSES,
@@ -92,14 +93,16 @@ export function HolidayModal({ open, initialDate, onClose, onHolidayCreated }: H
     setHolidayError("");
 
     try {
-      await personalHolidaysCreate({
-        day: holidayDate,
-        is_half: isHalfDay,
-      });
+      throwOnError(
+        await personalHolidaysCreate({
+          day: holidayDate,
+          is_half: isHalfDay,
+        }),
+      );
       onClose();
       onHolidayCreated();
-    } catch {
-      setHolidayError("休日の登録に失敗しました");
+    } catch (error) {
+      setHolidayError(apiErrorMessage(error) ?? "休日の登録に失敗しました");
     } finally {
       setIsSubmittingHoliday(false);
     }

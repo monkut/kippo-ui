@@ -165,8 +165,9 @@ export const customFetch = async <T>(url: string, options: RequestInit): Promise
 
   const response = await fetch(requestUrl, requestInit);
 
-  // Handle 401 Unauthorized or 403 Forbidden - attempt token refresh
-  if (response.status === 401 || response.status === 403) {
+  // Only 401 means that the sign-in is missing or over. A 403 is an answer to a signed-in user who may
+  // not do this (e.g. deleting an effort entry): signing in again would not help, so the caller gets it.
+  if (response.status === 401) {
     // Auth-bootstrap endpoints (/api/auth/me/, /api/token/*) must return their
     // 401 to the caller — auth-context relies on this to fall back gracefully
     // for users with an expired/missing session. Hard-redirecting here would
@@ -191,7 +192,7 @@ export const customFetch = async <T>(url: string, options: RequestInit): Promise
       const retryData = await getBody<T>(retryResponse);
 
       // If still unauthorized after refresh, redirect to login
-      if (retryResponse.status === 401 || retryResponse.status === 403) {
+      if (retryResponse.status === 401) {
         redirectToLogin();
       }
 

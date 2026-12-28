@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { apiErrorMessage, throwOnError } from "~/lib/api/api-error";
 import {
   requirementsAssumptionsCreate,
   requirementsAssumptionsPartialUpdate,
@@ -37,7 +38,7 @@ export function AssumptionInlineForm({
   onCreated,
 }: AssumptionInlineFormProps) {
   const defaultCategoryValue = categories.length > 0 ? categories[0].value : "";
-  const { entries, add, remove, update } = useEntryList<AssumptionEntry>([
+  const { entries, setEntries, add, remove, update } = useEntryList<AssumptionEntry>([
     { id: 1, title: "", details: "", categoryValue: defaultCategoryValue, isInternal: false },
   ]);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -69,21 +70,30 @@ export function AssumptionInlineForm({
 
     setIsSubmitting(true);
     setError("");
+    const savedIds = new Set<number>();
     try {
       for (const entry of validEntries) {
-        await requirementsAssumptionsCreate({
-          project: projectId,
-          title: entry.title.trim(),
-          details: entry.details.trim() || undefined,
-          category: entry.categoryValue as ProjectAssumptionCategoryEnum,
-          is_internal: entry.isInternal,
-        });
+        throwOnError(
+          await requirementsAssumptionsCreate({
+            project: projectId,
+            title: entry.title.trim(),
+            details: entry.details.trim() || undefined,
+            category: entry.categoryValue as ProjectAssumptionCategoryEnum,
+            is_internal: entry.isInternal,
+          }),
+        );
+        savedIds.add(entry.id);
       }
       onCreated();
     } catch (err) {
       console.error("Failed to create assumption:", err);
-      setError("前提条件の作成に失敗しました");
+      setError(apiErrorMessage(err) ?? "前提条件の作成に失敗しました");
     } finally {
+      // After a failure only what is not saved stays, so that a retry does not create the rest again.
+      setEntries((prev) => {
+        const unsaved = prev.filter((entry) => !savedIds.has(entry.id));
+        return unsaved.length > 0 ? unsaved : prev;
+      });
       setIsSubmitting(false);
     }
   };
@@ -213,16 +223,18 @@ export function AssumptionEditForm({
     setIsSubmitting(true);
     setError("");
     try {
-      await requirementsAssumptionsPartialUpdate(assumption.id, {
-        title: title.trim(),
-        details: details.trim() || undefined,
-        category: categoryValue as ProjectAssumptionCategoryEnum,
-        is_internal: isInternal,
-      });
+      throwOnError(
+        await requirementsAssumptionsPartialUpdate(assumption.id, {
+          title: title.trim(),
+          details: details.trim() || undefined,
+          category: categoryValue as ProjectAssumptionCategoryEnum,
+          is_internal: isInternal,
+        }),
+      );
       onUpdated();
     } catch (err) {
       console.error("Failed to update assumption:", err);
-      setError("前提条件の更新に失敗しました");
+      setError(apiErrorMessage(err) ?? "前提条件の更新に失敗しました");
     } finally {
       setIsSubmitting(false);
     }

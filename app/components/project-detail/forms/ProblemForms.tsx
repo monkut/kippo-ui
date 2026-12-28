@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { apiErrorMessage, throwOnError } from "~/lib/api/api-error";
 import {
   requirementsProblemDefinitionsCreate,
   requirementsProblemDefinitionsPartialUpdate,
@@ -27,7 +28,7 @@ type ProblemEntry = {
 };
 
 export function ProblemInlineForm({ projectId, onCancel, onCreated }: ProblemInlineFormProps) {
-  const { entries, add, remove, update } = useEntryList<ProblemEntry>([
+  const { entries, setEntries, add, remove, update } = useEntryList<ProblemEntry>([
     { id: 1, title: "", details: "" },
   ]);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -44,19 +45,28 @@ export function ProblemInlineForm({ projectId, onCancel, onCreated }: ProblemInl
 
     setIsSubmitting(true);
     setError("");
+    const savedIds = new Set<number>();
     try {
       for (const entry of validEntries) {
-        await requirementsProblemDefinitionsCreate({
-          project: projectId,
-          title: entry.title.trim(),
-          details: entry.details.trim() || undefined,
-        });
+        throwOnError(
+          await requirementsProblemDefinitionsCreate({
+            project: projectId,
+            title: entry.title.trim(),
+            details: entry.details.trim() || undefined,
+          }),
+        );
+        savedIds.add(entry.id);
       }
       onCreated();
     } catch (err) {
       console.error("Failed to create problem:", err);
-      setError("課題定義の作成に失敗しました");
+      setError(apiErrorMessage(err) ?? "課題定義の作成に失敗しました");
     } finally {
+      // After a failure only what is not saved stays, so that a retry does not create the rest again.
+      setEntries((prev) => {
+        const unsaved = prev.filter((entry) => !savedIds.has(entry.id));
+        return unsaved.length > 0 ? unsaved : prev;
+      });
       setIsSubmitting(false);
     }
   };
@@ -139,14 +149,16 @@ export function ProblemEditForm({ problem, onCancel, onUpdated }: ProblemEditFor
     setIsSubmitting(true);
     setError("");
     try {
-      await requirementsProblemDefinitionsPartialUpdate(problem.id, {
-        title: title.trim(),
-        details: details.trim() || undefined,
-      });
+      throwOnError(
+        await requirementsProblemDefinitionsPartialUpdate(problem.id, {
+          title: title.trim(),
+          details: details.trim() || undefined,
+        }),
+      );
       onUpdated();
     } catch (err) {
       console.error("Failed to update problem:", err);
-      setError("課題定義の更新に失敗しました");
+      setError(apiErrorMessage(err) ?? "課題定義の更新に失敗しました");
     } finally {
       setIsSubmitting(false);
     }

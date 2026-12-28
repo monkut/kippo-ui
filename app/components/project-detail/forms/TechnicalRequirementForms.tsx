@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { MultiSelect } from "~/components/multi-select";
+import { apiErrorMessage, throwOnError } from "~/lib/api/api-error";
 import {
   requirementsTechnicalRequirementsCreate,
   requirementsTechnicalRequirementsPartialUpdate,
@@ -65,6 +66,8 @@ export function TechnicalRequirementInlineForm({
     },
   ]);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const categoryCache = useRef<Record<string, number>>({});
+  const createdRequirementIds = useRef(new Map<number, number>());
   const [error, setError] = useState("");
 
   const addEntry = () =>
@@ -102,9 +105,8 @@ export function TechnicalRequirementInlineForm({
 
     setIsSubmitting(true);
     setError("");
+    const savedIds = new Set<number>();
     try {
-      const categoryCache: Record<string, number> = {};
-
       for (const entry of validEntries) {
         let finalCategoryId = entry.categoryId;
         if (entry.categoryId === "new") {
@@ -114,42 +116,58 @@ export function TechnicalRequirementInlineForm({
             return;
           }
           const cacheKey = entry.newCategoryName.trim();
-          if (categoryCache[cacheKey]) {
-            finalCategoryId = categoryCache[cacheKey];
+          if (categoryCache.current[cacheKey]) {
+            finalCategoryId = categoryCache.current[cacheKey];
           } else {
-            const catResponse = await requirementsTechnicalRequirementCategoriesCreate({
-              project: projectId,
-              name: cacheKey,
-            });
+            const catResponse = throwOnError(
+              await requirementsTechnicalRequirementCategoriesCreate({
+                project: projectId,
+                name: cacheKey,
+              }),
+            );
             if (catResponse.data) {
               finalCategoryId = catResponse.data.id;
-              categoryCache[cacheKey] = catResponse.data.id;
+              categoryCache.current[cacheKey] = catResponse.data.id;
             }
           }
         }
 
-        const techReqResponse = await requirementsTechnicalRequirementsCreate({
-          project: projectId,
+        const requirement = {
           business_requirements:
             businessRequirementId != null ? [businessRequirementId] : entry.businessReqIds,
           title: entry.title.trim(),
           details: entry.details.trim() || undefined,
           category: finalCategoryId as number,
-        });
+        };
+        // The estimate is a second request. When only that one is rejected, a retry updates the
+        // requirement that already exists.
+        const createdId = createdRequirementIds.current.get(entry.id);
+        const response = throwOnError(
+          createdId === undefined
+            ? await requirementsTechnicalRequirementsCreate({ project: projectId, ...requirement })
+            : await requirementsTechnicalRequirementsPartialUpdate(createdId, requirement),
+        );
+        createdRequirementIds.current.set(entry.id, response.data.id);
 
-        if (techReqResponse.data) {
-          await requirementsTechnicalRequirementsEstimatesCreate(String(techReqResponse.data.id), {
+        throwOnError(
+          await requirementsTechnicalRequirementsEstimatesCreate(String(response.data.id), {
             days: Number.parseFloat(entry.estimateDays),
             confidence: Number.parseInt(entry.confidence, 10) / 100,
-          });
-        }
+          }),
+        );
+        savedIds.add(entry.id);
       }
 
       onCreated();
     } catch (err) {
       console.error("Failed to create technical requirement:", err);
-      setError("技術要件の作成に失敗しました");
+      setError(apiErrorMessage(err) ?? "技術要件の作成に失敗しました");
     } finally {
+      // After a failure only what is not saved stays, so that a retry does not create the rest again.
+      setEntries((prev) => {
+        const unsaved = prev.filter((entry) => !savedIds.has(entry.id));
+        return unsaved.length > 0 ? unsaved : prev;
+      });
       setIsSubmitting(false);
     }
   };
@@ -399,29 +417,33 @@ export function TechnicalRequirementEditForm({
     setIsSubmitting(true);
     setError("");
     try {
-      await requirementsTechnicalRequirementsPartialUpdate(requirement.id, {
-        title: title.trim(),
-        details: details.trim() || undefined,
-        business_requirements: businessReqIds,
-        category: categoryId,
-      });
+      throwOnError(
+        await requirementsTechnicalRequirementsPartialUpdate(requirement.id, {
+          title: title.trim(),
+          details: details.trim() || undefined,
+          business_requirements: businessReqIds,
+          category: categoryId,
+        }),
+      );
 
       // Update estimate if we have the estimate ID and values
       if (requirement.estimate?.id && estimateDays) {
-        await requirementsTechnicalRequirementsEstimatesPartialUpdate(
-          String(requirement.id),
-          requirement.estimate.id,
-          {
-            days: Number.parseFloat(estimateDays),
-            confidence: Number.parseInt(confidence, 10) / 100,
-          },
+        throwOnError(
+          await requirementsTechnicalRequirementsEstimatesPartialUpdate(
+            String(requirement.id),
+            requirement.estimate.id,
+            {
+              days: Number.parseFloat(estimateDays),
+              confidence: Number.parseInt(confidence, 10) / 100,
+            },
+          ),
         );
       }
 
       onUpdated();
     } catch (err) {
       console.error("Failed to update technical requirement:", err);
-      setError("技術要件の更新に失敗しました");
+      setError(apiErrorMessage(err) ?? "技術要件の更新に失敗しました");
     } finally {
       setIsSubmitting(false);
     }
