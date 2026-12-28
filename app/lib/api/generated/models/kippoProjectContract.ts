@@ -49,6 +49,18 @@ export interface KippoProjectContract {
      */
   estimated_monthly_amount?: string | null;
   /**
+     * Value of the effort logged so far; null for fixed pricing.
+     * @nullable
+     * @pattern ^-?\d{0,12}(?:\.\d{0,0})?$
+     */
+  readonly effort_total_amount: string | null;
+  /**
+     * Effort over total_amount; null when it is not over.
+     * @nullable
+     * @pattern ^-?\d{0,12}(?:\.\d{0,0})?$
+     */
+  readonly exceeded_amount: string | null;
+  /**
      * 未入力の場合はプロジェクトの開始日を自動設定。
      * @nullable
      */

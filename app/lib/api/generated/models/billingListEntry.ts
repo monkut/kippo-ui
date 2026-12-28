@@ -51,6 +51,11 @@ export interface BillingListEntry {
      * @pattern ^-?\d{0,12}(?:\.\d{0,0})?$
      */
   readonly contract_total_amount: string | null;
+  /**
+     * @nullable
+     * @pattern ^-?\d{0,12}(?:\.\d{0,0})?$
+     */
+  readonly contract_exceeded_amount: string | null;
   /** @nullable */
   readonly contract_end_date: string | null;
 }

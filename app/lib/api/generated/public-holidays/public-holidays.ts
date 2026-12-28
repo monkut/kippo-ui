@@ -44,7 +44,8 @@ export const getPublicHolidaysListUrl = (params?: PublicHolidaysListParams,) => 
 /**
  * ViewSet for PublicHoliday model (祝日).
  *
- * Public holidays of the authenticated user's holiday_country. A superuser may read another
+ * Public holidays of the authenticated user's holiday_country, else of their organization's
+ * default_holiday_country. A superuser may read another
  * country's with `country`, and create holidays.
  *
  * **Filtering:**
@@ -91,7 +92,8 @@ export const getPublicHolidaysCreateUrl = () => {
 /**
  * ViewSet for PublicHoliday model (祝日).
  *
- * Public holidays of the authenticated user's holiday_country. A superuser may read another
+ * Public holidays of the authenticated user's holiday_country, else of their organization's
+ * default_holiday_country. A superuser may read another
  * country's with `country`, and create holidays.
  *
  * **Filtering:**
@@ -138,7 +140,8 @@ export const getPublicHolidaysRetrieveUrl = (id: number,) => {
 /**
  * ViewSet for PublicHoliday model (祝日).
  *
- * Public holidays of the authenticated user's holiday_country. A superuser may read another
+ * Public holidays of the authenticated user's holiday_country, else of their organization's
+ * default_holiday_country. A superuser may read another
  * country's with `country`, and create holidays.
  *
  * **Filtering:**

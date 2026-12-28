@@ -22,6 +22,8 @@ export interface KippoProjectBillingEntry {
   amount: string;
   /** True for hand-added entries; False for entries generated from the contract terms. */
   is_manual?: boolean;
+  /** 生成後に金額または請求日を手で変更したエントリ。契約期間の変更時に金額は変わらない。 */
+  is_adjusted?: boolean;
   /** True once payment for this billing entry has been received. */
   is_received?: boolean;
   /**

@@ -2517,7 +2517,7 @@ paths:
         **Permissions:**
         - Read (GET): Authenticated users (organization-scoped for regular users)
         - Create (POST): Authenticated users (user is auto-set to current user)
-        - Update (PUT/PATCH): Authenticated users (own entries only)
+        - Update (PUT/PATCH): Authenticated users (own entries only, by created_by; superusers: all)
         - Delete (DELETE): Superusers only
       parameters:
       - name: page
@@ -2572,7 +2572,7 @@ paths:
         **Permissions:**
         - Read (GET): Authenticated users (organization-scoped for regular users)
         - Create (POST): Authenticated users (user is auto-set to current user)
-        - Update (PUT/PATCH): Authenticated users (own entries only)
+        - Update (PUT/PATCH): Authenticated users (own entries only, by created_by; superusers: all)
         - Delete (DELETE): Superusers only
       tags:
       - project-surveys
@@ -2617,7 +2617,7 @@ paths:
         **Permissions:**
         - Read (GET): Authenticated users (organization-scoped for regular users)
         - Create (POST): Authenticated users (user is auto-set to current user)
-        - Update (PUT/PATCH): Authenticated users (own entries only)
+        - Update (PUT/PATCH): Authenticated users (own entries only, by created_by; superusers: all)
         - Delete (DELETE): Superusers only
       parameters:
       - in: path
@@ -2656,7 +2656,7 @@ paths:
         **Permissions:**
         - Read (GET): Authenticated users (organization-scoped for regular users)
         - Create (POST): Authenticated users (user is auto-set to current user)
-        - Update (PUT/PATCH): Authenticated users (own entries only)
+        - Update (PUT/PATCH): Authenticated users (own entries only, by created_by; superusers: all)
         - Delete (DELETE): Superusers only
       parameters:
       - in: path
@@ -2707,7 +2707,7 @@ paths:
         **Permissions:**
         - Read (GET): Authenticated users (organization-scoped for regular users)
         - Create (POST): Authenticated users (user is auto-set to current user)
-        - Update (PUT/PATCH): Authenticated users (own entries only)
+        - Update (PUT/PATCH): Authenticated users (own entries only, by created_by; superusers: all)
         - Delete (DELETE): Superusers only
       parameters:
       - in: path
@@ -2757,7 +2757,7 @@ paths:
         **Permissions:**
         - Read (GET): Authenticated users (organization-scoped for regular users)
         - Create (POST): Authenticated users (user is auto-set to current user)
-        - Update (PUT/PATCH): Authenticated users (own entries only)
+        - Update (PUT/PATCH): Authenticated users (own entries only, by created_by; superusers: all)
         - Delete (DELETE): Superusers only
       parameters:
       - in: path
@@ -3141,6 +3141,43 @@ paths:
             target_date.
         '400':
           description: project.start_date is required to compute the forecast.
+  /api/projects/{id}/github-project/:
+    post:
+      operationId: projects_github_project_create
+      description: Create a GitHub organization project (ProjectsV2) for the KippoProject
+        in its organization's GitHub org, titled with the project name, and store
+        its URL / node ID on the project. Copies the organization's default_github_project_template
+        when set; otherwise creates a blank project. Available to members of the project's
+        organization (others get 404).
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this プロジェクト.
+        required: true
+      tags:
+      - projects
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectGithubProjectCreateResponse'
+          description: GitHub organization project created and linked to the KippoProject.
+        '400':
+          description: The organization has no GitHub organization name or access
+            token configured.
+        '409':
+          description: The project already has a GitHub project (github_project_html_url
+            is set).
+        '502':
+          description: The GitHub API call failed. The response's error_id identifies
+            the server log entry with the details.
   /api/projects/{id}/members/:
     get:
       operationId: projects_members_retrieve
@@ -4557,7 +4594,8 @@ paths:
       description: |-
         ViewSet for PublicHoliday model (祝日).
 
-        Public holidays of the authenticated user's holiday_country. A superuser may read another
+        Public holidays of the authenticated user's holiday_country, else of their organization's
+        default_holiday_country. A superuser may read another
         country's with `country`, and create holidays.
 
         **Filtering:**
@@ -4614,7 +4652,8 @@ paths:
       description: |-
         ViewSet for PublicHoliday model (祝日).
 
-        Public holidays of the authenticated user's holiday_country. A superuser may read another
+        Public holidays of the authenticated user's holiday_country, else of their organization's
+        default_holiday_country. A superuser may read another
         country's with `country`, and create holidays.
 
         **Filtering:**
@@ -4655,7 +4694,8 @@ paths:
       description: |-
         ViewSet for PublicHoliday model (祝日).
 
-        Public holidays of the authenticated user's holiday_country. A superuser may read another
+        Public holidays of the authenticated user's holiday_country, else of their organization's
+        default_holiday_country. A superuser may read another
         country's with `country`, and create holidays.
 
         **Filtering:**
@@ -8172,6 +8212,33 @@ paths:
               schema:
                 $ref: '#/components/schemas/TokenObtainPair'
           description: ''
+  /api/token/cli/:
+    post:
+      operationId: token_cli_create
+      description: Takes the code from the kippo-cli approval page and the verifier
+        kippo-cli kept, and returns a JWT token pair.
+      summary: Exchange a kippo-cli login code for JWT tokens
+      tags:
+      - auth
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CliTokenRequestRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/CliTokenRequestRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/CliTokenRequestRequest'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CliToken'
+          description: ''
   /api/token/from-session/:
     get:
       operationId: token_from_session_retrieve
@@ -8580,6 +8647,12 @@ components:
           pattern: ^-?\d{0,12}(?:\.\d{0,0})?$
           readOnly: true
           nullable: true
+        contract_exceeded_amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,0})?$
+          nullable: true
+          readOnly: true
         contract_end_date:
           type: string
           format: date
@@ -8591,6 +8664,7 @@ components:
       - billing_date
       - billing_type
       - contract_end_date
+      - contract_exceeded_amount
       - contract_total_amount
       - customer_name
       - id
@@ -8653,6 +8727,33 @@ components:
       - feedback
       - id
       - requirement
+    CliToken:
+      type: object
+      properties:
+        username:
+          type: string
+        access:
+          type: string
+        refresh:
+          type: string
+      required:
+      - access
+      - refresh
+      - username
+    CliTokenRequestRequest:
+      type: object
+      properties:
+        code:
+          type: string
+          minLength: 1
+          maxLength: 1024
+        code_verifier:
+          type: string
+          minLength: 43
+          maxLength: 128
+      required:
+      - code
+      - code_verifier
     CurrencyEnum:
       enum:
       - USD
@@ -9053,31 +9154,43 @@ components:
           title: 顧客名
           maxLength: 256
         email:
-          type: string
-          format: email
           title: メールアドレス
-          maxLength: 254
+          oneOf:
+          - type: string
+            format: email
+            maxLength: 254
+          - type: string
+            maxLength: 0
         phone:
           type: string
           title: 電話番号
           maxLength: 50
         website:
-          type: string
-          format: uri
           title: ウェブサイト
-          maxLength: 200
+          oneOf:
+          - type: string
+            format: uri
+            maxLength: 200
+          - type: string
+            maxLength: 0
         document_url:
-          type: string
-          format: uri
           title: ドキュメントURL
           description: Link to customer-related documents (folder, drive, wiki, etc.)
-          maxLength: 200
+          oneOf:
+          - type: string
+            format: uri
+            maxLength: 200
+          - type: string
+            maxLength: 0
         contract_folder_url:
-          type: string
-          format: uri
           title: 契約フォルダURL
           description: Link to the customer's contract documents folder (drive, etc.)
-          maxLength: 200
+          oneOf:
+          - type: string
+            format: uri
+            maxLength: 200
+          - type: string
+            maxLength: 0
         notes:
           type: string
           title: メモ
@@ -9128,31 +9241,43 @@ components:
           title: 顧客名
           maxLength: 256
         email:
-          type: string
-          format: email
           title: メールアドレス
-          maxLength: 254
+          oneOf:
+          - type: string
+            format: email
+            maxLength: 254
+          - type: string
+            maxLength: 0
         phone:
           type: string
           title: 電話番号
           maxLength: 50
         website:
-          type: string
-          format: uri
           title: ウェブサイト
-          maxLength: 200
+          oneOf:
+          - type: string
+            format: uri
+            maxLength: 200
+          - type: string
+            maxLength: 0
         document_url:
-          type: string
-          format: uri
           title: ドキュメントURL
           description: Link to customer-related documents (folder, drive, wiki, etc.)
-          maxLength: 200
+          oneOf:
+          - type: string
+            format: uri
+            maxLength: 200
+          - type: string
+            maxLength: 0
         contract_folder_url:
-          type: string
-          format: uri
           title: 契約フォルダURL
           description: Link to the customer's contract documents folder (drive, etc.)
-          maxLength: 200
+          oneOf:
+          - type: string
+            format: uri
+            maxLength: 200
+          - type: string
+            maxLength: 0
         notes:
           type: string
           title: メモ
@@ -9309,10 +9434,13 @@ components:
           title: プロジェクトレポートサマリ(Slack)に表示
           description: Trueの場合、プロジェクトレポートサマリに表示されます
         github_project_html_url:
-          type: string
-          format: uri
           title: GitHubプロジェクトのHTML URL
-          maxLength: 200
+          oneOf:
+          - type: string
+            format: uri
+            maxLength: 200
+          - type: string
+            maxLength: 0
         github_project_api_nodeid:
           type: string
           title: GitHubプロジェクトAPIノードID
@@ -9363,11 +9491,14 @@ components:
           pattern: ^-?\d{0,12}(?:\.\d{0,0})?$
           readOnly: true
         document_folder_url:
-          type: string
-          format: uri
           title: ドキュメント保管URL
           description: プロジェクトのドキュメントを保管しているURL
-          maxLength: 200
+          oneOf:
+          - type: string
+            format: uri
+            maxLength: 200
+          - type: string
+            maxLength: 0
         docbase_tag:
           type: string
           maxLength: 255
@@ -9490,6 +9621,10 @@ components:
           title: 手動追加
           description: True for hand-added entries; False for entries generated from
             the contract terms.
+        is_adjusted:
+          type: boolean
+          title: 調整済
+          description: 生成後に金額または請求日を手で変更したエントリ。契約期間の変更時に金額は変わらない。
         is_received:
           type: boolean
           title: 入金済
@@ -9553,6 +9688,10 @@ components:
           title: 手動追加
           description: True for hand-added entries; False for entries generated from
             the contract terms.
+        is_adjusted:
+          type: boolean
+          title: 調整済
+          description: 生成後に金額または請求日を手で変更したエントリ。契約期間の変更時に金額は変わらない。
         is_received:
           type: boolean
           title: 入金済
@@ -9621,6 +9760,20 @@ components:
           nullable: true
           title: 月額
           description: 実績 × 月額の契約のみ。各月をこの暫定額で請求し、入金前に「請求エントリを実績に修正」で実績額へ修正。未入力の場合は実績額をそのまま請求。
+        effort_total_amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,0})?$
+          readOnly: true
+          nullable: true
+          description: Value of the effort logged so far; null for fixed pricing.
+        exceeded_amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,0})?$
+          readOnly: true
+          nullable: true
+          description: Effort over total_amount; null when it is not over.
         start_date:
           type: string
           format: date
@@ -9648,6 +9801,8 @@ components:
       required:
       - billed_to_name
       - created_datetime
+      - effort_total_amount
+      - exceeded_amount
       - id
       - project
       - project_name
@@ -9962,10 +10117,13 @@ components:
           title: プロジェクトレポートサマリ(Slack)に表示
           description: Trueの場合、プロジェクトレポートサマリに表示されます
         github_project_html_url:
-          type: string
-          format: uri
           title: GitHubプロジェクトのHTML URL
-          maxLength: 200
+          oneOf:
+          - type: string
+            format: uri
+            maxLength: 200
+          - type: string
+            maxLength: 0
         github_project_api_nodeid:
           type: string
           title: GitHubプロジェクトAPIノードID
@@ -9996,11 +10154,14 @@ components:
           title: 完了日
           description: プロジェクトが実際に完了した日（当初の予定日ではありません）
         document_folder_url:
-          type: string
-          format: uri
           title: ドキュメント保管URL
           description: プロジェクトのドキュメントを保管しているURL
-          maxLength: 200
+          oneOf:
+          - type: string
+            format: uri
+            maxLength: 200
+          - type: string
+            maxLength: 0
         docbase_tag:
           type: string
           maxLength: 255
@@ -11319,31 +11480,43 @@ components:
           title: 顧客名
           maxLength: 256
         email:
-          type: string
-          format: email
           title: メールアドレス
-          maxLength: 254
+          oneOf:
+          - type: string
+            format: email
+            maxLength: 254
+          - type: string
+            maxLength: 0
         phone:
           type: string
           title: 電話番号
           maxLength: 50
         website:
-          type: string
-          format: uri
           title: ウェブサイト
-          maxLength: 200
+          oneOf:
+          - type: string
+            format: uri
+            maxLength: 200
+          - type: string
+            maxLength: 0
         document_url:
-          type: string
-          format: uri
           title: ドキュメントURL
           description: Link to customer-related documents (folder, drive, wiki, etc.)
-          maxLength: 200
+          oneOf:
+          - type: string
+            format: uri
+            maxLength: 200
+          - type: string
+            maxLength: 0
         contract_folder_url:
-          type: string
-          format: uri
           title: 契約フォルダURL
           description: Link to the customer's contract documents folder (drive, etc.)
-          maxLength: 200
+          oneOf:
+          - type: string
+            format: uri
+            maxLength: 200
+          - type: string
+            maxLength: 0
         notes:
           type: string
           title: メモ
@@ -11369,6 +11542,10 @@ components:
           title: 手動追加
           description: True for hand-added entries; False for entries generated from
             the contract terms.
+        is_adjusted:
+          type: boolean
+          title: 調整済
+          description: 生成後に金額または請求日を手で変更したエントリ。契約期間の変更時に金額は変わらない。
         is_received:
           type: boolean
           title: 入金済
@@ -11576,10 +11753,13 @@ components:
           title: プロジェクトレポートサマリ(Slack)に表示
           description: Trueの場合、プロジェクトレポートサマリに表示されます
         github_project_html_url:
-          type: string
-          format: uri
           title: GitHubプロジェクトのHTML URL
-          maxLength: 200
+          oneOf:
+          - type: string
+            format: uri
+            maxLength: 200
+          - type: string
+            maxLength: 0
         github_project_api_nodeid:
           type: string
           title: GitHubプロジェクトAPIノードID
@@ -11610,11 +11790,14 @@ components:
           title: 完了日
           description: プロジェクトが実際に完了した日（当初の予定日ではありません）
         document_folder_url:
-          type: string
-          format: uri
           title: ドキュメント保管URL
           description: プロジェクトのドキュメントを保管しているURL
-          maxLength: 200
+          oneOf:
+          - type: string
+            format: uri
+            maxLength: 200
+          - type: string
+            maxLength: 0
         docbase_tag:
           type: string
           maxLength: 255
@@ -12643,6 +12826,20 @@ components:
       - delta_from_target_date_days
       - estimated_completion_date
       - target_date
+    ProjectGithubProjectCreateResponse:
+      type: object
+      properties:
+        github_project_html_url:
+          type: string
+          format: uri
+        github_project_api_nodeid:
+          type: string
+        created_from_template:
+          type: boolean
+      required:
+      - created_from_template
+      - github_project_api_nodeid
+      - github_project_html_url
     ProjectMembersResponse:
       type: object
       properties:
