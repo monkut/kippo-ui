@@ -1,6 +1,16 @@
 import { useState, useEffect } from "react";
-import { useNavigate } from "react-router";
+import { useNavigate, useSearchParams } from "react-router";
+import { GoogleSignInButton } from "~/components/google-sign-in-button";
 import { useAuth } from "~/lib/auth-context";
+
+/** `?error=` codes set by kippo (accounts/middleware.py) when a Google sign-in is refused. */
+const SIGN_IN_ERRORS: Record<string, string> = {
+  invite_expired:
+    "招待の有効期限が切れています。招待した方に、もう一度招待を送るよう依頼してください。",
+  deactivated:
+    "このアカウントは無効になっています。有効にするには、組織の管理者に依頼してください。",
+  failed: "Google でのサインインに失敗しました。もう一度お試しください。",
+};
 
 export function meta() {
   return [{ title: "ログイン - Kippo要件管理" }];
@@ -9,7 +19,11 @@ export function meta() {
 export default function Login() {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
-  const [error, setError] = useState("");
+  const [searchParams] = useSearchParams();
+  const signInError = searchParams.get("error");
+  const [error, setError] = useState(
+    signInError ? (SIGN_IN_ERRORS[signInError] ?? SIGN_IN_ERRORS.failed) : "",
+  );
   const [infoMessage, setInfoMessage] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const { login, user, isLoading } = useAuth();
@@ -63,7 +77,13 @@ export default function Login() {
           <h2 className="mt-6 text-center text-3xl font-extrabold text-gray-900">Kippo要件管理</h2>
           <p className="mt-2 text-center text-sm text-gray-600">アカウントにサインイン</p>
         </div>
-        <form className="mt-8 space-y-6" onSubmit={handleSubmit}>
+        <GoogleSignInButton />
+        <div className="flex items-center gap-3 text-xs text-gray-500">
+          <span className="flex-1 border-t border-gray-200" />
+          または
+          <span className="flex-1 border-t border-gray-200" />
+        </div>
+        <form className="space-y-6" onSubmit={handleSubmit}>
           <div className="rounded-md shadow-sm space-y-4">
             <div>
               <label htmlFor="username" className="sr-only">
