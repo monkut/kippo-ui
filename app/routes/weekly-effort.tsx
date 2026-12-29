@@ -15,6 +15,7 @@ import { readStoredUsername } from "~/lib/auth-context";
 import type { FormEntry } from "~/components/weekly-effort/types";
 import { useWeeklyEffort } from "~/hooks/useWeeklyEffort";
 import { PageError, PageLoading } from "~/components/page-state";
+import { NoOrganizationNotice } from "~/components/no-organization-notice";
 
 export function meta() {
   return [{ title: "週間稼働量 - Kippo" }];
@@ -154,6 +155,7 @@ export default function WeeklyEffort() {
         </div>
 
         {error && <PageError message={error} />}
+        <NoOrganizationNotice enabled={!isLoading && projects.length === 0} />
 
         {isLoading ? (
           <PageLoading />
